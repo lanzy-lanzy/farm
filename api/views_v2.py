@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Max
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
@@ -636,7 +637,7 @@ class PartnerRegistrationView(APIView):
             "account",
             f"New {role} registration: {business_name}",
             f"{business_name} (@{username}) registered via mobile and is awaiting admin approval.",
-            link="/accounts/verifications/",
+            link=reverse("accounts:verification_queue"),
             target=f"verification:{role}:{profile.pk}",
         )
         log_activity(user, "create", profile.__class__.__name__, profile.pk, business_name, "Self-registered via mobile (pending approval)")

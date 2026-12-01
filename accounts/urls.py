@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
@@ -18,5 +19,7 @@ urlpatterns = [
     path("users/<int:pk>/delete/", views.user_delete, name="user_delete"),
     path("users/<int:pk>/reset-portal-password/", views.reset_portal_password, name="reset_portal_password"),
     path("verify/queue/", views.verification_queue, name="verification_queue"),
+    # Previously sent mobile registration notifications still link here.
+    path("accounts/verifications/", RedirectView.as_view(pattern_name="accounts:verification_queue")),
     path("verify/<str:kind>/<int:pk>/", views.verification_action, name="verification_action"),
 ]

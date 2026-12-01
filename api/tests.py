@@ -20,6 +20,41 @@ class AuthMixin:
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token(user)}")
 
 
+class PartnerRegistrationTests(APITestCase):
+    def test_admin_can_open_current_and_existing_registration_notifications(self):
+        admin = User.objects.create_user(username="admin", role="admin")
+        queue_url = reverse("accounts:verification_queue")
+
+        for role in ("buyer", "supplier"):
+            with self.subTest(role=role):
+                business_name = f"New {role} business"
+                response = self.client.post(reverse("api-v2-register"), {
+                    "role": role,
+                    "username": f"new_{role}",
+                    "business_name": business_name,
+                    "password": "PortalPass2026!",
+                }, format="json")
+                self.assertEqual(response.status_code, 201, response.content)
+                self.assertEqual(response.json()["verification_status"], "pending")
+
+                notification = Notification.objects.get(
+                    user=admin, target=f"verification:{role}:{response.json()['id']}",
+                )
+                self.assertEqual(notification.link, queue_url)
+                read_url = reverse("notifications:notification_mark_read", args=[notification.pk])
+                self.client.force_login(admin)
+                response = self.client.get(read_url, follow=True)
+                self.assertRedirects(response, queue_url)
+                self.assertContains(response, business_name)
+
+                legacy_url = "/accounts/verifications/"
+                Notification.objects.filter(pk=notification.pk).update(link=legacy_url)
+                response = self.client.get(read_url, follow=True)
+                self.assertEqual(response.redirect_chain, [(legacy_url, 302), (queue_url, 302)])
+                self.assertContains(response, business_name)
+                self.client.logout()
+
+
 class ApiV2PortalTests(AuthMixin, APITestCase):
     def setUp(self):
         self.staff = User.objects.create_user(username="staff1", password="x", role="staff")
