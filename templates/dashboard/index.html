@@ -292,11 +292,39 @@ function printDashboardChart(canvasId, title, summaryText, valueColumnLabel) {
     };
 }
 
+const dashboardBarLabels = {
+    id: 'dashboardBarLabels',
+    afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        const values = chart.data.datasets[0].data;
+
+        ctx.save();
+        ctx.font = '600 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#111827';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+
+        chart.getDatasetMeta(0).data.forEach((bar, index) => {
+            const value = values[index];
+            if (value > 0) {
+                ctx.strokeText(value, bar.x, bar.y - 6);
+                ctx.fillText(value, bar.x, bar.y - 6);
+            }
+        });
+
+        ctx.restore();
+    }
+};
+
 document.addEventListener('DOMContentLoaded', function() {
     const traysCtx = document.getElementById('traysSoldChart');
     if (traysCtx) {
         DASHBOARD_CHART_INSTANCES['traysSoldChart'] = new Chart(traysCtx, {
             type: 'bar',
+            plugins: [dashboardBarLabels],
             data: {
                 labels: [{% for item in trays_sold_chart_data %}'{{ item.date }}'{% if not forloop.last %},{% endif %}{% endfor %}],
                 datasets: [{
@@ -312,6 +340,7 @@ document.addEventListener('DOMContentLoaded', function() {
             },
             options: {
                 responsive: true,
+                layout: { padding: { top: 24 } },
                 plugins: {
                     legend: { display: false },
                     tooltip: {
@@ -324,14 +353,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: { precision: 0 },
-                        title: {
-                            display: true,
-                            text: 'Trays Sold'
-                        }
-                    }
+                    y: { beginAtZero: true, display: false }
                 }
             }
         });
@@ -341,6 +363,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (eggsCtx) {
         DASHBOARD_CHART_INSTANCES['eggProductionChart'] = new Chart(eggsCtx, {
             type: 'bar',
+            plugins: [dashboardBarLabels],
             data: {
                 labels: [{% for item in egg_production_chart_data %}'{{ item.date }}'{% if not forloop.last %},{% endif %}{% endfor %}],
                 datasets: [{
@@ -356,6 +379,7 @@ document.addEventListener('DOMContentLoaded', function() {
             },
             options: {
                 responsive: true,
+                layout: { padding: { top: 24 } },
                 plugins: {
                     legend: { display: false },
                     tooltip: {
@@ -368,14 +392,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 },
                 scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: { precision: 0 },
-                        title: {
-                            display: true,
-                            text: 'Eggs Collected'
-                        }
-                    }
+                    y: { beginAtZero: true, display: false }
                 }
             }
         });
