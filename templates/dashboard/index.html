@@ -3,6 +3,11 @@
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <style>
+.dashboard-card-link:focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 3px;
+}
+
 @media print {
     aside.side, header, footer, .no-print { display: none !important; }
     main { padding: 0 !important; }
@@ -13,7 +18,7 @@
     
     <!-- Stats Cards -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        <a href="{% url 'flocks:flock_list' %}?status=active" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <div class="flex items-center">
                 <div class="p-3 bg-emerald-100 dark:bg-emerald-900 rounded-full">
                     <svg class="w-6 h-6 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
@@ -23,9 +28,9 @@
                     <p class="text-2xl font-bold text-gray-800 dark:text-white">{{ total_chickens }}</p>
                 </div>
             </div>
-        </div>
+        </a>
         {% if is_elevated %}
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        <a href="{% url 'inventory:inventory_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <div class="flex items-center">
                 <div class="p-3 bg-yellow-100 dark:bg-yellow-900 rounded-full">
                     <svg class="w-6 h-6 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
@@ -35,9 +40,9 @@
                     <p class="text-2xl font-bold text-gray-800 dark:text-white">{{ low_stock_items }}</p>
                 </div>
             </div>
-        </div>
+        </a>
         {% else %}
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        <a href="{% url 'flocks:flock_list' %}?status=active" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <div class="flex items-center">
                 <div class="p-3 bg-green-100 dark:bg-green-900 rounded-full">
                     <svg class="w-6 h-6 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
@@ -47,9 +52,9 @@
                     <p class="text-2xl font-bold text-gray-800 dark:text-white">{{ total_flocks }}</p>
                 </div>
             </div>
-        </div>
+        </a>
         {% endif %}
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        <a href="{% url 'eggs:egg_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <div class="flex items-center">
                 <div class="p-3 bg-blue-100 dark:bg-blue-900 rounded-full">
                     <svg class="w-6 h-6 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
@@ -59,8 +64,8 @@
                     <p class="text-2xl font-bold text-gray-800 dark:text-white">{{ today_eggs }}</p>
                 </div>
             </div>
-        </div>
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        </a>
+        <a href="{% url 'deaths:death_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <div class="flex items-center">
                 <div class="p-3 bg-red-100 dark:bg-red-900 rounded-full">
                     <svg class="w-6 h-6 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
@@ -70,23 +75,23 @@
                     <p class="text-2xl font-bold text-gray-800 dark:text-white">{{ total_mortality }}</p>
                 </div>
             </div>
-        </div>
+        </a>
     </div>
 
     {% if is_elevated %}
     <!-- Open Commitments -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <a href="{% url 'sales:sales_list' %}" class="block bg-gradient-to-br from-emerald-600 to-green-800 rounded-2xl shadow-lg shadow-green-900/20 p-6 no-underline hover:shadow-xl transition-shadow">
+        <a href="{% url 'sales:sales_list' %}" class="dashboard-card-link block bg-gradient-to-br from-emerald-600 to-green-800 rounded-2xl shadow-lg shadow-green-900/20 p-6 no-underline hover:shadow-xl transition-shadow">
             <p class="text-emerald-100 text-sm font-medium">Receivables (unpaid sales)</p>
             <p class="text-3xl font-bold text-white mt-1">₱{{ receivables|floatformat:2 }}</p>
             <p class="text-emerald-200/80 text-xs mt-2">Sum of amounts still owed across pending and partial sales</p>
         </a>
-        <a href="{% url 'sales:order_request_queue' %}" class="block bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 no-underline hover:border-green-300 dark:hover:border-green-700 transition-colors">
+        <a href="{% url 'sales:order_request_queue' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 no-underline hover:border-green-300 dark:hover:border-green-700 transition-colors">
             <p class="text-gray-500 dark:text-gray-400 text-sm font-medium">Open order requests</p>
             <p class="text-3xl font-bold text-gray-800 dark:text-white mt-1">{{ open_requests }}</p>
             <p class="text-gray-400 dark:text-gray-500 text-xs mt-2">Awaiting review, quote, acceptance, or conversion to a sale</p>
         </a>
-        <a href="{% url 'expenses:delivery_notice_queue' %}" class="block bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 no-underline hover:border-green-300 dark:hover:border-green-700 transition-colors">
+        <a href="{% url 'expenses:delivery_notice_queue' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 no-underline hover:border-green-300 dark:hover:border-green-700 transition-colors">
             <p class="text-gray-500 dark:text-gray-400 text-sm font-medium">Announced deliveries</p>
             <p class="text-3xl font-bold text-gray-800 dark:text-white mt-1">{{ open_deliveries }}</p>
             <p class="text-gray-400 dark:text-gray-500 text-xs mt-2">Supplier announcements and farm purchase orders awaiting receipt</p>
@@ -95,20 +100,20 @@
 
     <!-- Sales & Expenses -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        <a href="{% url 'sales:sales_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Sales Summary</h3>
             <div class="space-y-2">
                 <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_sales|floatformat:2 }}</span></div>
                 <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_sales|floatformat:2 }}</span></div>
             </div>
-        </div>
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        </a>
+        <a href="{% url 'expenses:expense_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Expenses Summary</h3>
             <div class="space-y-2">
                 <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_expenses|floatformat:2 }}</span></div>
                 <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_expenses|floatformat:2 }}</span></div>
             </div>
-        </div>
+        </a>
     </div>
 
     <!-- Egg Trays Sold Chart -->
