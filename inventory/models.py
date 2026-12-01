@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.db.models import F, Q
+from django.utils import timezone
 
 # Kept in sync with sales.SalesRecord.PRODUCT_CHOICES (importing sales here would
 # couple the apps; the FK-free mapping on this field is what sales conversion reads).
@@ -11,6 +13,12 @@ SALES_PRODUCT_CHOICES = [
     ("manure", "Manure"),
     ("other", "Other"),
 ]
+
+
+def stock_status_filters():
+    expired = Q(expiration_date__isnull=False, expiration_date__lte=timezone.localdate())
+    low_stock = Q(quantity__lte=F("reorder_level"))
+    return {"expired": expired, "low_stock": low_stock & ~expired, "in_stock": ~low_stock & ~expired}
 
 
 class InventoryCategory(models.Model):
@@ -85,11 +93,7 @@ class InventoryItem(models.Model):
         return self.quantity <= self.reorder_level
 
     def is_expired(self):
-        if self.expiration_date:
-            from django.utils import timezone
-
-            return self.expiration_date <= timezone.now().date()
-        return False
+        return self.expiration_date is not None and self.expiration_date <= timezone.localdate()
 
 
 class InventoryTransaction(models.Model):

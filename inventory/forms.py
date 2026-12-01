@@ -31,17 +31,29 @@ class UnitForm(forms.ModelForm):
 
 
 class InventoryItemForm(forms.ModelForm):
+    number_fields = ("quantity", "cost_per_unit", "reorder_level")
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["supplier"].queryset = Supplier.objects.filter(
             Q(is_active=True) | Q(pk=self.instance.supplier_id)
         )
-        for name in ("quantity", "cost_per_unit", "reorder_level"):
+        for name in self.number_fields:
             self.fields[name].min_value = Decimal("0")
             self.fields[name].validators.append(MinValueValidator(Decimal("0")))
             self.fields[name].widget.attrs["min"] = 0
+            if not self.instance.pk:
+                self.fields[name].required = False
         if self.instance.pk:
             del self.fields["quantity"]
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.instance.pk:
+            for name in self.number_fields:
+                if name in cleaned and cleaned[name] is None:
+                    cleaned[name] = getattr(self.instance, name)
+        return cleaned
 
     class Meta:
         model = InventoryItem

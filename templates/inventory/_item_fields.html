@@ -1,4 +1,10 @@
 {% include "inventory/_fields.html" %}
+{% if not item %}
+<p class="text-sm text-gray-500 dark:text-gray-400">
+    Need another option? <a href="{% url 'inventory:category_create' %}" class="underline">Add a category</a>
+    or <a href="{% url 'inventory:unit_create' %}" class="underline">add a unit</a>.
+</p>
+{% endif %}
 {% if item and item.is_active %}
 <p class="text-sm text-gray-500 dark:text-gray-400">
     On hand: {{ item.quantity }} {{ item.unit.abbreviation }}.

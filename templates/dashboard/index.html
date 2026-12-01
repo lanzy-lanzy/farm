@@ -30,7 +30,7 @@
             </div>
         </a>
         {% if is_elevated %}
-        <a href="{% url 'inventory:inventory_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
+        <a href="{% url 'inventory:inventory_list' %}?status=low_stock" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <div class="flex items-center">
                 <div class="p-3 bg-yellow-100 dark:bg-yellow-900 rounded-full">
                     <svg class="w-6 h-6 text-yellow-600 dark:text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>

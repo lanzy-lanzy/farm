@@ -6,6 +6,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.db.models.deletion import ProtectedError
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +17,7 @@ from notifications.utils import check_and_notify_inventory, log_activity
 from reports.views import _farm_context
 
 from .forms import InventoryCategoryForm, InventoryItemForm, InventoryTransactionForm, UnitForm
-from .models import InventoryCategory, InventoryItem, Unit
+from .models import InventoryCategory, InventoryItem, Unit, stock_status_filters
 from .services import adjust_stock
 
 
@@ -27,20 +28,11 @@ INVENTORY_PAGE_SIZE = 20
 STATUS_LABELS = {"in_stock": "In Stock", "low_stock": "Low Stock", "expired": "Expired"}
 
 
-def _filtered_inventory(request):
-    """Active inventory narrowed by the list's search / category / status bar.
-
-    Returns ``(items, params)``. Shared by the paginated list and the print/PDF
-    view, so both always agree on exactly which rows are in scope. Expired takes
-    precedence over low stock, matching the badges the table shows.
-    """
+def _inventory_scope(request):
+    """Apply search and category before the status cards narrow the list."""
     items = InventoryItem.objects.filter(is_active=True).select_related(
         "category", "unit", "supplier"
     ).order_by("category", "name", "pk")
-    today = timezone.now().date()
-    expired_q = Q(expiration_date__isnull=False, expiration_date__lte=today)
-    low_q = Q(quantity__lte=F("reorder_level"))
-
     search = request.GET.get("search", "").strip()
     category = request.GET.get("category", "")
     if not (category.isascii() and category.isdecimal()
@@ -54,13 +46,6 @@ def _filtered_inventory(request):
         items = items.filter(name__icontains=search)
     if category:
         items = items.filter(category_id=category)
-    if status == "expired":
-        items = items.filter(expired_q)
-    elif status == "low_stock":
-        items = items.filter(low_q & ~expired_q)
-    elif status == "in_stock":
-        items = items.filter(~low_q & ~expired_q)
-
     params = {
         "search": search,
         "category": category,
@@ -71,22 +56,19 @@ def _filtered_inventory(request):
 
 
 def _inventory_stats(items):
-    """Headline totals for an already-filtered queryset (low excludes expired)."""
-    today = timezone.now().date()
-    expired_q = Q(expiration_date__isnull=False, expiration_date__lte=today)
-    low_q = Q(quantity__lte=F("reorder_level"))
-    total_value = items.aggregate(v=Sum(F("quantity") * F("cost_per_unit")))["v"] or 0
-    return {
-        "stat_total": items.count(),
-        "stat_low_stock": items.filter(low_q & ~expired_q).count(),
-        "stat_expired": items.filter(expired_q).count(),
-        "stat_total_value": total_value,
-    }
+    statuses = stock_status_filters()
+    return items.aggregate(
+        stat_total=Count("pk"),
+        stat_low_stock=Count("pk", filter=statuses["low_stock"]),
+        stat_expired=Count("pk", filter=statuses["expired"]),
+        stat_total_value=Sum(F("quantity") * F("cost_per_unit"), default=0),
+    )
 
 
 @admin_or_owner_required
 def inventory_list(request):
-    items, params = _filtered_inventory(request)
+    scope, params = _inventory_scope(request)
+    items = scope.filter(stock_status_filters().get(params["status"], Q()))
     paginator = Paginator(items, INVENTORY_PAGE_SIZE)
     page_obj = paginator.get_page(request.GET.get("page"))
     categories = InventoryCategory.objects.all()
@@ -103,7 +85,7 @@ def inventory_list(request):
         "expired_query": urlencode({**filters, "status": "expired"}),
         "print_url": reverse("inventory:inventory_print") + (f"?{query}" if query else ""),
         **params,
-        **_inventory_stats(items),
+        **_inventory_stats(scope),
     }
     return render(request, "inventory/inventory_list.html", context)
 
@@ -111,8 +93,9 @@ def inventory_list(request):
 @admin_or_owner_required
 def inventory_print(request):
     """Standalone, filter-aware print preview: the source for Print / Save as PDF."""
-    items, params = _filtered_inventory(request)
-    today = timezone.now().date()
+    scope_items, params = _inventory_scope(request)
+    items = scope_items.filter(stock_status_filters().get(params["status"], Q()))
+    today = timezone.localdate()
     scope = "Complete on-hand inventory snapshot"
     if params["has_filters"]:
         parts = []
@@ -178,7 +161,11 @@ def _inventory_form(request, item=None):
                 messages.success(request, "Inventory item updated successfully.")
             log_activity(request.user, action, "InventoryItem", saved_item.pk, saved_item.name)
             check_and_notify_inventory(saved_item, request)
-        return modal_closed() if is_htmx(request) else redirect("inventory:inventory_list")
+        if is_htmx(request):
+            if item is None:
+                return HttpResponse(headers={"HX-Redirect": reverse("inventory:inventory_list")})
+            return modal_closed()
+        return redirect("inventory:inventory_list")
 
     template = "inventory/_form.html" if is_htmx(request) else "inventory/inventory_form.html"
     context = {

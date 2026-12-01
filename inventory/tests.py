@@ -97,7 +97,7 @@ class InventoryViewTests(TestCase):
         self.assertContains(invalid, "Ensure this value is greater than or equal to 0.")
         self.assertContains(invalid, 'value="2026-12-01"')
         saved = self.client.post(create_url, payload, HTTP_HX_REQUEST="true")
-        self.assertContains(saved, "window.location.reload()")
+        self.assertEqual(saved.headers["HX-Redirect"], list_url)
         item = InventoryItem.objects.get(name="Starter feed")
         self.assertContains(self.client.get(reverse("inventory:inventory_detail", args=[item.pk])), item.name)
 
@@ -164,6 +164,32 @@ class InventoryViewTests(TestCase):
             for category in ("invalid", "999999999999999999999999"):
                 response = self.client.get(reverse(f"inventory:{route}"), {"category": category})
                 self.assertContains(response, "Chicken Feed")
+
+    def test_add_item_with_blank_optional_numbers_uses_model_defaults(self):
+        response = self.client.post(reverse("inventory:inventory_create"), {
+            "name": "New supply", "category": self.category.pk, "unit": self.unit.pk,
+            "quantity": "", "cost_per_unit": "", "reorder_level": "",
+        })
+        self.assertRedirects(response, reverse("inventory:inventory_list"))
+        item = InventoryItem.objects.get(name="New supply")
+        self.assertEqual((item.quantity, item.cost_per_unit, item.reorder_level), (0, 0, 10))
+
+    def test_seeded_stock_statuses_can_be_filtered_without_losing_card_counts(self):
+        category = InventoryCategory.objects.get(name="Demo Inventory")
+        samples = {
+            "low_stock": "[DEMO] Low-stock sample",
+            "expired": "[DEMO] Expired sample",
+        }
+        for status, name in samples.items():
+            with self.subTest(status=status):
+                filters = {"category": category.pk, "status": status}
+                response = self.client.get(reverse("inventory:inventory_list"), filters)
+                self.assertEqual([item.name for item in response.context["items"]], [name])
+                self.assertEqual(response.context["stat_low_stock"], 1)
+                self.assertEqual(response.context["stat_expired"], 1)
+                self.assertEqual(response.context["stat_total_value"], 0)
+                printed = self.client.get(reverse("inventory:inventory_print"), filters)
+                self.assertEqual([item.name for item in printed.context["items"]], [name])
 
 
 class InventoryTransactionSafetyTests(TestCase):

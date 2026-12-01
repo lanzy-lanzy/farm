@@ -1,12 +1,11 @@
 from accounts.access import internal_only
-from django.db import models
 from django.db.models import DecimalField, ExpressionWrapper, F, Sum, Count, Q
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from buyers.models import OrderRequest
 from flocks.models import FlockBatch
-from inventory.models import InventoryItem
+from inventory.models import InventoryItem, stock_status_filters
 from eggs.models import EggProduction
 from deaths.models import DeathRecord
 from sales.models import SalesRecord
@@ -75,15 +74,10 @@ def index(request):
     total_trays_sold_7d = 0
 
     if is_elevated:
-        low_stock_items = InventoryItem.objects.filter(
-            is_active=True, quantity__lte=models.F("reorder_level")
-        ).count()
-
-        expired_items = InventoryItem.objects.filter(
-            is_active=True,
-            expiration_date__lte=today,
-            expiration_date__isnull=False,
-        ).count()
+        stock = InventoryItem.objects.filter(is_active=True)
+        statuses = stock_status_filters()
+        low_stock_items = stock.filter(statuses["low_stock"]).count()
+        expired_items = stock.filter(statuses["expired"]).count()
 
         week_sales = SalesRecord.objects.filter(
             date_sold__gte=week_ago
