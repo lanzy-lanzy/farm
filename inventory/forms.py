@@ -1,5 +1,11 @@
+from decimal import Decimal
+
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db.models import Q
+
+from suppliers.models import Supplier
 
 from .models import InventoryItem, InventoryCategory, Unit, InventoryTransaction
 
@@ -25,6 +31,18 @@ class UnitForm(forms.ModelForm):
 
 
 class InventoryItemForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["supplier"].queryset = Supplier.objects.filter(
+            Q(is_active=True) | Q(pk=self.instance.supplier_id)
+        )
+        for name in ("quantity", "cost_per_unit", "reorder_level"):
+            self.fields[name].min_value = Decimal("0")
+            self.fields[name].validators.append(MinValueValidator(Decimal("0")))
+            self.fields[name].widget.attrs["min"] = 0
+        if self.instance.pk:
+            del self.fields["quantity"]
+
     class Meta:
         model = InventoryItem
         fields = [
@@ -48,14 +66,21 @@ class InventoryItemForm(forms.ModelForm):
             "unit": forms.Select(attrs={"class": "form-input"}),
             "supplier": forms.Select(attrs={"class": "form-input"}),
             "cost_per_unit": forms.NumberInput(attrs={"class": "form-input", "step": "0.01"}),
-            "date_purchased": forms.DateInput(attrs={"class": "form-input", "type": "date"}),
-            "expiration_date": forms.DateInput(attrs={"class": "form-input", "type": "date"}),
+            "date_purchased": forms.DateInput(format="%Y-%m-%d", attrs={"class": "form-input", "type": "date"}),
+            "expiration_date": forms.DateInput(format="%Y-%m-%d", attrs={"class": "form-input", "type": "date"}),
             "reorder_level": forms.NumberInput(attrs={"class": "form-input"}),
             "sales_product_type": forms.Select(attrs={"class": "form-input"}),
         }
 
 
 class InventoryTransactionForm(forms.ModelForm):
+    def __init__(self, *args, item=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["item"].queryset = InventoryItem.objects.filter(is_active=True).select_related("unit")
+        if item is not None:
+            self.initial["item"] = item.pk
+            self.fields["item"].disabled = True
+
     class Meta:
         model = InventoryTransaction
         fields = ["item", "transaction_type", "quantity", "reference", "notes"]

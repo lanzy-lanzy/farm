@@ -35,6 +35,8 @@
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage feeds, medicines, and supplies</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <a href="{% url 'inventory:category_list' %}" class="no-print px-4 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 dark:text-white">Categories</a>
+            <a href="{% url 'inventory:unit_list' %}" class="no-print px-4 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 dark:text-white">Units</a>
             <button type="button" onclick="window.print()" title="Print the current page" class="no-print inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 shadow-sm transition-colors cursor-pointer">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                 <span>Print</span>
@@ -43,10 +45,10 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                 <span>Export PDF</span>
             </a>
-            <button hx-get="{% url 'inventory:inventory_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="bg-green-700 hover:bg-green-800 text-white px-5 py-2.5 rounded-xl font-medium shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer inline-flex items-center space-x-2">
+            <a href="{% url 'inventory:inventory_create' %}" hx-get="{% url 'inventory:inventory_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="bg-green-700 hover:bg-green-800 text-white px-5 py-2.5 rounded-xl font-medium shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer inline-flex items-center space-x-2">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
                 <span>Add Item</span>
-            </button>
+            </a>
         </div>
     </div>
 
@@ -61,7 +63,7 @@
                 <p class="text-2xl font-bold text-gray-800 dark:text-white leading-tight">{{ stat_total }}</p>
             </div>
         </div>
-        <a href="?{% if query %}{{ query }}&{% endif %}status=low_stock" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 flex items-center gap-4 hover:border-orange-300 dark:hover:border-orange-700 hover:shadow-md transition-all no-underline" title="Show only low-stock items">
+        <a href="?{{ low_stock_query }}" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 flex items-center gap-4 hover:border-orange-300 dark:hover:border-orange-700 hover:shadow-md transition-all no-underline" title="Show only low-stock items">
             <span class="shrink-0 inline-flex items-center justify-center w-11 h-11 rounded-xl bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400" aria-hidden="true">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
             </span>
@@ -70,7 +72,7 @@
                 <p class="text-2xl font-bold text-orange-600 dark:text-orange-400 leading-tight">{{ stat_low_stock }}</p>
             </div>
         </a>
-        <a href="?{% if query %}{{ query }}&{% endif %}status=expired" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 flex items-center gap-4 hover:border-red-300 dark:hover:border-red-700 hover:shadow-md transition-all no-underline" title="Show only expired items">
+        <a href="?{{ expired_query }}" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 flex items-center gap-4 hover:border-red-300 dark:hover:border-red-700 hover:shadow-md transition-all no-underline" title="Show only expired items">
             <span class="shrink-0 inline-flex items-center justify-center w-11 h-11 rounded-xl bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400" aria-hidden="true">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
             </span>
@@ -191,12 +193,12 @@
                                 <a href="{% url 'inventory:inventory_detail' item.pk %}" title="View details" aria-label="View details for {{ item.name }}" class="p-2 text-gray-500 dark:text-gray-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
                                 </a>
-                                <button hx-get="{% url 'inventory:inventory_update' item.pk %}" hx-target="#modal-container" hx-swap="innerHTML" aria-label="Edit {{ item.name }}" title="Edit" class="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors cursor-pointer">
+                                <a href="{% url 'inventory:inventory_update' item.pk %}" hx-get="{% url 'inventory:inventory_update' item.pk %}" hx-target="#modal-container" hx-swap="innerHTML" aria-label="Edit {{ item.name }}" title="Edit" class="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                                </button>
-                                <button hx-get="{% url 'inventory:inventory_delete' item.pk %}" hx-target="#modal-container" hx-swap="innerHTML" aria-label="Delete {{ item.name }}" title="Delete" class="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors cursor-pointer">
+                                </a>
+                                <a href="{% url 'inventory:inventory_delete' item.pk %}" hx-get="{% url 'inventory:inventory_delete' item.pk %}" hx-target="#modal-container" hx-swap="innerHTML" aria-label="Delete {{ item.name }}" title="Delete" class="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                </button>
+                                </a>
                             </div>
                         </td>
                     </tr>
@@ -213,10 +215,10 @@
                             {% else %}
                             <p class="font-semibold text-gray-700 dark:text-gray-200">No inventory items yet</p>
                             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-4">Add feeds, medicines and supplies to start tracking stock.</p>
-                            <button hx-get="{% url 'inventory:inventory_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="inline-flex items-center gap-2 bg-green-700 hover:bg-green-800 text-white px-4 py-2 rounded-xl text-sm font-medium shadow-md shadow-green-900/20 transition-all cursor-pointer">
+                            <a href="{% url 'inventory:inventory_create' %}" hx-get="{% url 'inventory:inventory_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="inline-flex items-center gap-2 bg-green-700 hover:bg-green-800 text-white px-4 py-2 rounded-xl text-sm font-medium shadow-md shadow-green-900/20 transition-all cursor-pointer">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
                                 Add your first item
-                            </button>
+                            </a>
                             {% endif %}
                         </td>
                     </tr>

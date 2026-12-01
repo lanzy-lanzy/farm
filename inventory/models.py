@@ -39,7 +39,7 @@ class Unit(models.Model):
 
 class InventoryItem(models.Model):
     category = models.ForeignKey(
-        InventoryCategory, on_delete=models.CASCADE, related_name="items"
+        InventoryCategory, on_delete=models.PROTECT, related_name="items"
     )
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True, null=True)
@@ -100,7 +100,7 @@ class InventoryTransaction(models.Model):
     ]
 
     item = models.ForeignKey(
-        InventoryItem, on_delete=models.CASCADE, related_name="transactions"
+        InventoryItem, on_delete=models.PROTECT, related_name="transactions"
     )
     transaction_type = models.CharField(max_length=20, choices=TRANSACTION_TYPES)
     quantity = models.DecimalField(max_digits=10, decimal_places=2)
@@ -122,7 +122,7 @@ class InventoryTransaction(models.Model):
     def clean(self):
         if self.quantity is not None and self.quantity < 0:
             raise ValidationError({"quantity": "Quantity must not be negative."})
-        if self.transaction_type == "out" and self.item_id:
+        if self.transaction_type == "out" and self.item_id and self.quantity is not None:
             shortfall = self.item.quantity - self.quantity
             if shortfall < 0:
                 raise ValidationError(
@@ -139,6 +139,8 @@ class InventoryTransaction(models.Model):
             return
         with transaction.atomic():
             item = InventoryItem.objects.select_for_update().get(pk=self.item_id)
+            if self.quantity < 0:
+                raise ValidationError({"quantity": "Quantity must not be negative."})
             if self.transaction_type == "in":
                 new_quantity = item.quantity + self.quantity
             elif self.transaction_type == "out":
@@ -152,6 +154,10 @@ class InventoryTransaction(models.Model):
                     )
             else:  # adjustment: quantity is the new on-hand value
                 new_quantity = self.quantity
+            try:
+                new_quantity = InventoryItem._meta.get_field("quantity").clean(new_quantity, item)
+            except ValidationError as error:
+                raise ValidationError({"quantity": error}) from error
             item.quantity = new_quantity
             item.save(update_fields=["quantity", "updated_at"])
             self.item = item

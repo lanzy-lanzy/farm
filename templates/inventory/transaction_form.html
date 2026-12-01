@@ -1,0 +1,7 @@
+{% extends "inventory/_page_form.html" %}
+{% block inventory_form_fields %}
+{% if item %}<p class="text-sm text-gray-600 dark:text-gray-300">On hand: {{ item.quantity }} {{ item.unit.abbreviation }}</p>{% endif %}
+<p class="text-sm text-gray-600 dark:text-gray-300">Stock In adds quantity and Stock Out removes it. For an Adjustment, enter the new on-hand quantity.</p>
+{% include "inventory/_fields.html" %}
+{% endblock %}
+{% block inventory_submit %}Record Movement{% endblock %}

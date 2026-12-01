@@ -1,0 +1,14 @@
+{% if delete_error %}
+<p class="text-sm text-red-600 dark:text-red-400" role="alert">{{ delete_error }}</p>
+{% else %}
+<p class="text-sm text-gray-600 dark:text-gray-300">Delete <strong>{{ object_name }}</strong>?</p>
+{% endif %}
+<form method="post" action="{{ delete_url|default:request.path }}" {% if modal %}hx-post="{{ delete_url }}" hx-target="#modal-container" hx-swap="innerHTML"{% endif %} class="flex items-center justify-end gap-3 mt-4">
+    {% csrf_token %}
+    {% if modal %}
+    <button type="button" onclick="this.closest('#modal-overlay').remove()" class="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-700 dark:text-white">{% if delete_error %}Close{% else %}Cancel{% endif %}</button>
+    {% else %}
+    <a href="{{ back_url }}" class="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-700 dark:text-white">{% if delete_error %}Back{% else %}Cancel{% endif %}</a>
+    {% endif %}
+    {% if not delete_error %}<button type="submit" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white">Delete</button>{% endif %}
+</form>

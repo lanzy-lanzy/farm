@@ -1,0 +1,11 @@
+{{ form.non_field_errors }}
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% for field in form %}
+    <div{% if field.name == 'description' or field.name == 'notes' %} class="md:col-span-2"{% endif %}>
+        <label for="{{ field.id_for_label }}" class="block mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">{{ field.help_text }}</p>{% endif %}
+        {% for error in field.errors %}<p class="text-sm text-red-600 dark:text-red-400 mt-1" role="alert">{{ error }}</p>{% endfor %}
+    </div>
+    {% endfor %}
+</div>

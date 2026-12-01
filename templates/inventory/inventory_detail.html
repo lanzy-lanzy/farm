@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} · Inventory{% endblock %}
+{% block content %}
+<div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <a href="{% url 'inventory:inventory_list' %}" class="text-sm underline">Back to Inventory</a>
+            <h1 class="text-2xl font-bold text-gray-800 dark:text-white">{{ item.name }}</h1>
+        </div>
+        <div class="flex flex-wrap gap-3">
+            <a href="{% url 'inventory:inventory_update' item.pk %}" class="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-700 dark:text-white">Edit Item</a>
+            {% if item.is_active %}<a href="{% url 'inventory:transaction_create_item' item.pk %}" class="px-4 py-2 rounded-xl bg-green-700 hover:bg-green-800 text-white">Record Stock Movement</a>{% endif %}
+        </div>
+    </div>
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm p-6">
+        <dl class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+            <div><dt class="font-medium">On hand</dt><dd>{{ item.quantity }} {{ item.unit.abbreviation }}</dd></div>
+            <div><dt class="font-medium">Category</dt><dd>{{ item.category }}</dd></div>
+            <div><dt class="font-medium">Reorder level</dt><dd>{{ item.reorder_level }} {{ item.unit.abbreviation }}</dd></div>
+            <div><dt class="font-medium">Cost per unit</dt><dd>₱{{ item.cost_per_unit|floatformat:2 }}</dd></div>
+            <div><dt class="font-medium">Supplier</dt><dd>{{ item.supplier.name|default:"—" }}</dd></div>
+            <div><dt class="font-medium">Date purchased</dt><dd>{{ item.date_purchased|date:"M j, Y"|default:"—" }}</dd></div>
+            <div><dt class="font-medium">Expiration date</dt><dd>{{ item.expiration_date|date:"M j, Y"|default:"—" }}</dd></div>
+            <div><dt class="font-medium">Sales stock link</dt><dd>{{ item.get_sales_product_type_display|default:"—" }}</dd></div>
+        </dl>
+        {% if item.description %}<p class="mt-4 text-sm text-gray-700 dark:text-gray-300">{{ item.description }}</p>{% endif %}
+    </div>
+    <section class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm">
+        <h2 class="text-lg font-semibold p-4">Stock Movement History</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm text-gray-700 dark:text-gray-300">
+                <thead class="bg-gray-50 dark:bg-gray-700">
+                    <tr><th scope="col" class="p-3">Date</th><th scope="col" class="p-3">Type</th><th scope="col" class="p-3">Quantity</th><th scope="col" class="p-3">Reference and notes</th><th scope="col" class="p-3">Recorded by</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                    {% for movement in movements %}
+                    <tr>
+                        <td class="p-3">{{ movement.created_at|date:"M j, Y H:i" }}</td>
+                        <td class="p-3">{{ movement.get_transaction_type_display }}</td>
+                        <td class="p-3">{{ movement.quantity }} {{ item.unit.abbreviation }}{% if movement.transaction_type == "adjustment" %} on hand{% endif %}</td>
+                        <td class="p-3">{{ movement.reference|default:"—" }}{% if movement.notes %}<p>{{ movement.notes }}</p>{% endif %}</td>
+                        <td class="p-3">{{ movement.created_by|default:"—" }}</td>
+                    </tr>
+                    {% empty %}<tr><td colspan="5" class="p-4">No stock movements recorded yet.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if movements.has_other_pages %}
+        <nav aria-label="Stock movement pages" class="flex justify-end items-center gap-4 p-4 text-sm">
+            {% if movements.has_previous %}<a href="?page={{ movements.previous_page_number }}" class="underline">Previous</a>{% endif %}
+            <span>Page {{ movements.number }} of {{ movements.paginator.num_pages }}</span>
+            {% if movements.has_next %}<a href="?page={{ movements.next_page_number }}" class="underline">Next</a>{% endif %}
+        </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

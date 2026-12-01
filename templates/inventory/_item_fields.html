@@ -1,0 +1,7 @@
+{% include "inventory/_fields.html" %}
+{% if item and item.is_active %}
+<p class="text-sm text-gray-500 dark:text-gray-400">
+    On hand: {{ item.quantity }} {{ item.unit.abbreviation }}.
+    <a href="{% url 'inventory:transaction_create_item' item.pk %}" class="underline">Record a stock movement</a> to change the quantity.
+</p>
+{% endif %}

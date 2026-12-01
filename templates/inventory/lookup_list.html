@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Inventory {{ form_title }}{% endblock %}
+{% block content %}
+<div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <a href="{% url 'inventory:inventory_list' %}" class="text-sm underline">Back to Inventory</a>
+            <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Inventory {{ form_title }}</h1>
+        </div>
+        <a href="{% url create_route %}" class="px-4 py-2 rounded-xl bg-green-700 hover:bg-green-800 text-white">Add {{ label }}</a>
+    </div>
+    <div class="overflow-x-auto bg-white dark:bg-gray-800 rounded-2xl shadow-sm">
+        <table class="w-full text-left text-sm text-gray-700 dark:text-gray-300">
+            <thead class="bg-gray-50 dark:bg-gray-700">
+                <tr><th scope="col" class="p-4">Name</th><th scope="col" class="p-4">{% if kind == "unit" %}Abbreviation{% else %}Description{% endif %}</th><th scope="col" class="p-4">Inventory Items</th><th scope="col" class="p-4">Actions</th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                {% for row in rows %}
+                <tr>
+                    <th scope="row" class="p-4 font-medium">{{ row.name }}</th>
+                    <td class="p-4">{% if kind == "unit" %}{{ row.abbreviation }}{% else %}{{ row.description|default:"—" }}{% endif %}</td>
+                    <td class="p-4">{{ row.item_count }}</td>
+                    <td class="p-4"><div class="flex gap-3">
+                        <a href="{% url edit_route row.pk %}" class="underline" aria-label="Edit {{ row.name }}">Edit</a>
+                        <a href="{% url delete_route row.pk %}" class="text-red-600 dark:text-red-400 underline" aria-label="Delete {{ row.name }}">Delete</a>
+                    </div></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="p-4">No {{ form_title|lower }} yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

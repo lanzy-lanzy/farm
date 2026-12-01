@@ -12,7 +12,7 @@ class InventoryModelTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="admin", password="admin123", role="admin")
         self.category = InventoryCategory.objects.create(name="Feed")
-        self.unit = Unit.objects.create(name="Kilogram", abbreviation="kg")
+        self.unit = Unit.objects.create(name="Test Kilogram", abbreviation="kg")
         self.item = InventoryItem.objects.create(
             category=self.category,
             name="Chicken Feed",
@@ -24,7 +24,7 @@ class InventoryModelTests(TestCase):
         )
 
     def test_item_creation(self):
-        self.assertEqual(InventoryItem.objects.count(), 1)
+        self.assertTrue(InventoryItem.objects.filter(category=self.category, name="Chicken Feed").exists())
 
     def test_low_stock(self):
         self.assertFalse(self.item.is_low_stock())
@@ -66,13 +66,13 @@ class InventoryViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="admin", password="admin123", role="admin")
         self.client.force_login(self.user)
-        category = InventoryCategory.objects.create(name="Feed")
-        unit = Unit.objects.create(name="Kilogram", abbreviation="kg")
-        InventoryItem.objects.create(
-            category=category,
+        self.category = InventoryCategory.objects.create(name="Feed")
+        self.unit = Unit.objects.create(name="Test Kilogram", abbreviation="kg")
+        self.item = InventoryItem.objects.create(
+            category=self.category,
             name="Chicken Feed",
             quantity=50,
-            unit=unit,
+            unit=self.unit,
             reorder_level=20,
             cost_per_unit=10,
             created_by=self.user,
@@ -83,12 +83,94 @@ class InventoryViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Chicken Feed")
 
+    def test_item_crud_works_from_pages_and_modal(self):
+        create_url = reverse("inventory:inventory_create")
+        list_url = reverse("inventory:inventory_list")
+        payload = {
+            "name": "Starter feed", "category": self.category.pk, "unit": self.unit.pk,
+            "quantity": "12.5", "cost_per_unit": "50", "reorder_level": "4",
+            "date_purchased": "2026-12-01",
+        }
+        page = self.client.get(create_url)
+        self.assertContains(page, '<select name="category"', html=False)
+        invalid = self.client.post(create_url, {**payload, "quantity": "-1"}, HTTP_HX_REQUEST="true")
+        self.assertContains(invalid, "Ensure this value is greater than or equal to 0.")
+        self.assertContains(invalid, 'value="2026-12-01"')
+        saved = self.client.post(create_url, payload, HTTP_HX_REQUEST="true")
+        self.assertContains(saved, "window.location.reload()")
+        item = InventoryItem.objects.get(name="Starter feed")
+        self.assertContains(self.client.get(reverse("inventory:inventory_detail", args=[item.pk])), item.name)
+
+        edit_url = reverse("inventory:inventory_update", args=[item.pk])
+        self.assertContains(self.client.get(edit_url), "Record a stock movement")
+        response = self.client.post(edit_url, {**payload, "name": "Grower feed", "quantity": "99"})
+        self.assertRedirects(response, list_url)
+        item.refresh_from_db()
+        self.assertEqual(item.name, "Grower feed")
+        self.assertEqual(str(item.quantity), "12.50")
+
+        delete_url = reverse("inventory:inventory_delete", args=[item.pk])
+        self.assertContains(self.client.get(delete_url), "Grower feed")
+        self.assertRedirects(self.client.post(delete_url), list_url)
+        self.assertFalse(InventoryItem.objects.filter(pk=item.pk).exists())
+
+    def test_stock_movements_keep_history_and_cannot_target_another_item(self):
+        other = InventoryItem.objects.create(category=self.category, unit=self.unit, name="Other feed")
+        url = reverse("inventory:transaction_create_item", args=[self.item.pk])
+        self.assertContains(self.client.get(url), "new on-hand quantity")
+        for quantity in ("", "51"):
+            response = self.client.post(url, {"transaction_type": "out", "quantity": quantity})
+            self.assertTrue(response.context["form"].errors["quantity"])
+        self.assertFalse(self.item.transactions.exists())
+
+        response = self.client.post(url, {
+            "item": other.pk, "transaction_type": "out", "quantity": "35", "reference": "Feed issue",
+        }, follow=True)
+        self.assertContains(response, "Feed issue")
+        self.assertContains(response, "Stock Out")
+        self.item.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(self.item.quantity, 15)
+        self.assertEqual(other.quantity, 0)
+        delete_url = reverse("inventory:inventory_delete", args=[self.item.pk])
+        self.assertContains(self.client.post(delete_url), "has stock movement history")
+        self.assertEqual(self.item.transactions.count(), 1)
+        self.assertTrue(self.user.notifications.filter(notification_type="low_stock").exists())
+
+    def test_can_manage_lookups_and_cannot_delete_ones_in_use(self):
+        for kind, used, model, field in (
+            ("category", self.category, InventoryCategory, "description"),
+            ("unit", self.unit, Unit, "abbreviation"),
+        ):
+            with self.subTest(kind=kind):
+                list_url = reverse(f"inventory:{kind}_list")
+                create_url = reverse(f"inventory:{kind}_create")
+                self.assertContains(self.client.get(list_url), used.name)
+                self.assertContains(self.client.get(create_url), field)
+                self.assertRedirects(self.client.post(create_url, {"name": "Spare", field: "abc"}), list_url)
+                lookup = model.objects.get(name="Spare")
+                edit_url = reverse(f"inventory:{kind}_update", args=[lookup.pk])
+                self.assertRedirects(self.client.post(edit_url, {"name": "Spare", field: "xyz"}), list_url)
+                lookup.refresh_from_db()
+                self.assertEqual(getattr(lookup, field), "xyz")
+                delete_url = reverse(f"inventory:{kind}_delete", args=[lookup.pk])
+                self.assertRedirects(self.client.post(delete_url), list_url)
+                self.assertFalse(model.objects.filter(pk=lookup.pk).exists())
+                blocked_url = reverse(f"inventory:{kind}_delete", args=[used.pk])
+                self.assertContains(self.client.post(blocked_url), "is in use and cannot be deleted")
+
+    def test_invalid_category_does_not_break_list_or_print(self):
+        for route in ("inventory_list", "inventory_print"):
+            for category in ("invalid", "999999999999999999999999"):
+                response = self.client.get(reverse(f"inventory:{route}"), {"category": category})
+                self.assertContains(response, "Chicken Feed")
+
 
 class InventoryTransactionSafetyTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="admin", password="admin123", role="admin")
         category = InventoryCategory.objects.create(name="Feed")
-        unit = Unit.objects.create(name="Kilogram", abbreviation="kg")
+        unit = Unit.objects.create(name="Test Kilogram", abbreviation="kg")
         self.item = InventoryItem.objects.create(
             category=category, name="Chicken Feed", quantity=50, unit=unit,
             reorder_level=20, created_by=self.user,
@@ -103,7 +185,7 @@ class InventoryTransactionSafetyTests(TestCase):
             )
         self.item.refresh_from_db()
         self.assertEqual(self.item.quantity, 50)
-        self.assertFalse(InventoryTransaction.objects.exists())
+        self.assertFalse(self.item.transactions.exists())
 
     def test_editing_a_transaction_does_not_reapply_it(self):
         txn = InventoryTransaction.objects.create(
@@ -119,7 +201,7 @@ class AdjustStockServiceTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="admin", password="admin123", role="admin")
         category = InventoryCategory.objects.create(name="Feed")
-        unit = Unit.objects.create(name="Kilogram", abbreviation="kg")
+        unit = Unit.objects.create(name="Test Kilogram", abbreviation="kg")
         self.item = InventoryItem.objects.create(
             category=category, name="Chicken Feed", quantity=50, unit=unit,
             reorder_level=20, created_by=self.user,
@@ -140,18 +222,18 @@ class AdjustStockServiceTests(TestCase):
     def test_sale_stock_block_reason_only_when_mapped(self):
         from inventory.services import sale_stock_block_reason
 
-        self.assertIsNone(sale_stock_block_reason("eggs", 999))
-        self.item.sales_product_type = "eggs"
+        self.assertIsNone(sale_stock_block_reason("dressed", 999))
+        self.item.sales_product_type = "dressed"
         self.item.save()
-        self.assertIsNone(sale_stock_block_reason("eggs", 50))
-        self.assertIn("Chicken Feed", sale_stock_block_reason("eggs", 51))
+        self.assertIsNone(sale_stock_block_reason("dressed", 50))
+        self.assertIn("Chicken Feed", sale_stock_block_reason("dressed", 51))
 
 
 class NotificationUtilTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="admin", password="admin123", role="admin")
         self.category = InventoryCategory.objects.create(name="Feed")
-        self.unit = Unit.objects.create(name="Kilogram", abbreviation="kg")
+        self.unit = Unit.objects.create(name="Test Kilogram", abbreviation="kg")
         self.item = InventoryItem.objects.create(
             category=self.category,
             name="Chicken Feed",
