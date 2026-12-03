@@ -3,10 +3,30 @@ from django.db import models
 
 
 class EggProduction(models.Model):
+    SIZE_FIELDS = [
+        ("pewee", "Pewee", "pewee_eggs"),
+        ("pullet", "Pullet", "pullet_eggs"),
+        ("small", "Small", "small_eggs"),
+        ("medium", "Medium", "medium_eggs"),
+        ("large", "Large", "large_eggs"),
+        ("extra_large", "Extra Large (XL)", "extra_large_eggs"),
+        ("jumbo", "Jumbo", "jumbo_eggs"),
+    ]
+
     flock = models.ForeignKey(
         "flocks.FlockBatch", on_delete=models.CASCADE, related_name="egg_productions"
     )
     production_date = models.DateField()
+
+    # Harvested good eggs broken down by size
+    pewee_eggs = models.PositiveIntegerField(default=0)
+    pullet_eggs = models.PositiveIntegerField(default=0)
+    small_eggs = models.PositiveIntegerField(default=0)
+    medium_eggs = models.PositiveIntegerField(default=0)
+    large_eggs = models.PositiveIntegerField(default=0)
+    extra_large_eggs = models.PositiveIntegerField(default=0)
+    jumbo_eggs = models.PositiveIntegerField(default=0)
+
     good_eggs = models.PositiveIntegerField(default=0)
     cracked_eggs = models.PositiveIntegerField(default=0)
     rejected_eggs = models.PositiveIntegerField(default=0)
@@ -26,33 +46,55 @@ class EggProduction(models.Model):
     def __str__(self):
         return f"{self.flock.batch_number} - {self.total_eggs} eggs ({self.production_date})"
 
+    def size_counts(self):
+        return {code: getattr(self, field_name) or 0 for code, _, field_name in self.SIZE_FIELDS}
+
+    def size_breakdown(self):
+        return [
+            (label, getattr(self, field_name) or 0)
+            for _, label, field_name in self.SIZE_FIELDS
+            if (getattr(self, field_name) or 0) > 0
+        ]
+
     def save(self, *args, **kwargs):
         prev_good = 0
+        prev_sizes = {code: 0 for code, _, _ in self.SIZE_FIELDS}
         if self.pk:
-            prev_good = (
-                EggProduction.objects.filter(pk=self.pk)
-                .values_list("good_eggs", flat=True)
-                .first()
-                or 0
-            )
-        self.total_eggs = self.good_eggs + self.cracked_eggs + self.rejected_eggs
+            prev = EggProduction.objects.filter(pk=self.pk).first()
+            if prev is not None:
+                prev_good = prev.good_eggs or 0
+                prev_sizes = prev.size_counts()
+
+        sized_total = sum(self.size_counts().values())
+        if sized_total > 0:
+            self.good_eggs = sized_total
+        self.total_eggs = (self.good_eggs or 0) + (self.cracked_eggs or 0) + (self.rejected_eggs or 0)
         super().save(*args, **kwargs)
         from inventory.services import sync_egg_production_to_inventory
 
-        sync_egg_production_to_inventory(self, previous_good_eggs=prev_good)
+        sync_egg_production_to_inventory(
+            self,
+            previous_good_eggs=prev_good,
+            previous_sizes=prev_sizes,
+        )
 
     def delete(self, *args, **kwargs):
-        good_to_reverse = self.good_eggs or 0
-        if good_to_reverse > 0:
+        prev_good = self.good_eggs or 0
+        prev_sizes = self.size_counts()
+        if prev_good > 0 or any(prev_sizes.values()):
             from inventory.services import sync_egg_production_to_inventory
 
+            for _, _, field_name in self.SIZE_FIELDS:
+                setattr(self, field_name, 0)
             self.good_eggs = 0
-            sync_egg_production_to_inventory(self, previous_good_eggs=good_to_reverse)
+            sync_egg_production_to_inventory(
+                self,
+                previous_good_eggs=prev_good,
+                previous_sizes=prev_sizes,
+            )
         super().delete(*args, **kwargs)
 
     def production_rate(self):
         if self.flock and self.flock.current_quantity:
-            return round(
-                (self.total_eggs / self.flock.current_quantity) * 100, 2
-            )
+            return round((self.total_eggs / self.flock.current_quantity) * 100, 2)
         return 0

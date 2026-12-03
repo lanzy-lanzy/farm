@@ -5,13 +5,45 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Egg Production</h1>
-            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Record daily egg collection and quality</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Record daily egg harvests by size — synced to Flocks, Inventory, and Products</p>
         </div>
         <button hx-get="{% url 'eggs:egg_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="bg-green-700 hover:bg-green-800 text-white px-5 py-2.5 rounded-xl font-medium shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer inline-flex items-center space-x-2 self-start">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-            <span>Add Record</span>
+            <span>Record Harvest</span>
         </button>
     </div>
+
+    <!-- Summary Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Good Eggs Harvested</p>
+            <p class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">{{ stat_good }} <span class="text-sm font-medium text-gray-500 dark:text-gray-400">({{ stat_trays }} trays)</span></p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Total Collected</p>
+            <p class="text-2xl font-bold text-gray-800 dark:text-white mt-1">{{ stat_total }}</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Cracked / Rejected</p>
+            <p class="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1">{{ stat_loss }}</p>
+        </div>
+    </div>
+
+    <!-- Flock Filter -->
+    {% if flocks %}
+    <form method="get" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 flex flex-wrap items-center gap-3">
+        <label for="flock-filter" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Filter by Flock:</label>
+        <select id="flock-filter" name="flock" onchange="this.form.submit()" class="px-3.5 py-2 bg-gray-50 dark:bg-gray-700/50 border border-gray-300 dark:border-gray-600 rounded-xl text-sm text-gray-800 dark:text-white">
+            <option value="">All Flocks</option>
+            {% for f in flocks %}
+            <option value="{{ f.pk }}" {% if flock_filter == f.pk|stringformat:'s' %}selected{% endif %}>{{ f.batch_number }} — {{ f.breed }}</option>
+            {% endfor %}
+        </select>
+        {% if flock_filter %}
+        <a href="{% url 'eggs:egg_list' %}" class="text-sm text-emerald-700 dark:text-emerald-400 hover:underline">Clear</a>
+        {% endif %}
+    </form>
+    {% endif %}
 
     <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
         <div class="overflow-x-auto">
@@ -20,20 +52,38 @@
                     <tr class="bg-gray-50 dark:bg-gray-700/50">
                         <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Date</th>
                         <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Flock</th>
-                        <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Good</th>
-                        <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Cracked</th>
-                        <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Total</th>
+                        <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Sizes Harvested</th>
+                        <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Good</th>
+                        <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Cracked / Rej.</th>
+                        <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Total &amp; Rate</th>
                         <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
                     {% for record in records %}
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-                        <td class="px-5 py-4 text-gray-800 dark:text-white">{{ record.production_date }}</td>
-                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.flock.batch_number }}</td>
-                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.good_eggs }}</td>
-                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.cracked_eggs }}</td>
-                        <td class="px-5 py-4 font-medium text-gray-800 dark:text-white">{{ record.total_eggs }}</td>
+                        <td class="px-5 py-4 text-gray-800 dark:text-white whitespace-nowrap">{{ record.production_date }}</td>
+                        <td class="px-5 py-4">
+                            <span class="font-medium text-gray-800 dark:text-white block">{{ record.flock.batch_number }}</span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400">{{ record.flock.breed }} &middot; {{ record.flock.current_quantity }} hd</span>
+                        </td>
+                        <td class="px-5 py-4">
+                            <div class="flex flex-wrap gap-1.5">
+                                {% for label, qty in record.size_breakdown %}
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                                    {{ label }}: {{ qty }}
+                                </span>
+                                {% empty %}
+                                <span class="text-xs text-gray-400 dark:text-gray-500">Unsized ({{ record.good_eggs }})</span>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td class="px-5 py-4 text-right font-semibold text-emerald-700 dark:text-emerald-400">{{ record.good_eggs }}</td>
+                        <td class="px-5 py-4 text-right text-gray-600 dark:text-gray-300">{{ record.cracked_eggs }} / {{ record.rejected_eggs }}</td>
+                        <td class="px-5 py-4 text-right">
+                            <span class="font-bold text-gray-800 dark:text-white block">{{ record.total_eggs }}</span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400">{{ record.production_rate }}% rate</span>
+                        </td>
                         <td class="px-5 py-4 text-right">
                             <div class="flex items-center justify-end space-x-2">
                                 <button hx-get="{% url 'eggs:egg_update' record.pk %}" hx-target="#modal-container" hx-swap="innerHTML" class="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors cursor-pointer" title="Edit">
@@ -47,11 +97,11 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="px-5 py-12 text-center">
+                        <td colspan="7" class="px-5 py-12 text-center">
                             <div class="inline-flex items-center justify-center w-16 h-16 bg-gray-100 dark:bg-gray-700 rounded-full mb-4">
-                                <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                                <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
                             </div>
-                            <p class="text-gray-500 dark:text-gray-400 text-sm">No records found</p>
+                            <p class="text-gray-500 dark:text-gray-400 text-sm">No egg harvests recorded yet</p>
                         </td>
                     </tr>
                     {% endfor %}

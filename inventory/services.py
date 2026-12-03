@@ -231,50 +231,32 @@ def sync_flock_products_from_inventory(user=None):
             )
 
 
-def sync_egg_products_from_inventory(user=None):
-    """Keep egg-type Product inventory items in sync with Farm Eggs (Good) inventory."""
-    egg_items = InventoryItem.objects.filter(
-        product__isnull=False,
-        product__product_type="eggs",
-        is_active=True,
-    ).select_related("product")
-    if not egg_items.exists():
-        return
-    egg_stock = InventoryItem.objects.filter(source_module="eggs", is_active=True).first()
-    available_eggs = egg_stock.quantity if egg_stock else Decimal("0")
-    for prod_item in egg_items:
-        label = (prod_item.product.unit_label or "").lower()
-        if "tray" in label:
-            target = available_eggs // Decimal("30")
-        elif "dozen" in label:
-            target = available_eggs // Decimal("12")
-        else:
-            target = available_eggs
-        if prod_item.quantity != target:
-            adjust_stock(
-                prod_item,
-                "adjustment",
-                target,
-                reference=f"Egg Product Sync ({prod_item.product.name})",
-                user=user,
-                notes="Auto-synced from collected good eggs in inventory",
-            )
+EGG_SIZE_INVENTORY_LABELS = {
+    "pewee": "Farm Eggs — Pewee",
+    "pullet": "Farm Eggs — Pullet",
+    "small": "Farm Eggs — Small",
+    "medium": "Farm Eggs — Medium",
+    "large": "Farm Eggs — Large",
+    "extra_large": "Farm Eggs — Extra Large (XL)",
+    "jumbo": "Farm Eggs — Jumbo",
+}
 
 
 def get_or_create_egg_inventory_item(user=None):
-    """Return the canonical 'Farm Eggs (Good)' inventory item for egg production."""
+    """Return the canonical 'Farm Eggs (Good)' inventory item for total egg production."""
     category = _get_or_create_category("Eggs", "Collected farm egg inventory")
     unit = _get_or_create_unit("Piece", "pc")
-    item = InventoryItem.objects.filter(source_module="eggs", is_active=True).first()
+    item = InventoryItem.objects.filter(
+        source_module="eggs", name__iexact="Farm Eggs (Good)", is_active=True
+    ).first()
     if item is None:
         item = InventoryItem.objects.filter(category=category, name__iexact="Farm Eggs (Good)").first()
     if item is None:
-        # Claim sales_product_type='eggs' only if no other item already holds it.
         eggs_type_taken = InventoryItem.objects.filter(sales_product_type="eggs").exists()
         item = InventoryItem.objects.create(
             category=category,
             name="Farm Eggs (Good)",
-            description="Good eggs collected from daily egg production records",
+            description="Total good eggs collected from daily egg production records",
             quantity=Decimal("0"),
             unit=unit,
             reorder_level=Decimal("100"),
@@ -289,9 +271,80 @@ def get_or_create_egg_inventory_item(user=None):
     return item
 
 
-def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, user=None):
-    """Synchronize an EggProduction record's good eggs delta into Inventory."""
-    item = get_or_create_egg_inventory_item(user=user or egg_record.recorded_by)
+def get_or_create_sized_egg_inventory_item(size_code, user=None):
+    """Return or create the per-size egg inventory item (e.g. 'Farm Eggs — Large')."""
+    item_name = EGG_SIZE_INVENTORY_LABELS.get(size_code)
+    if not item_name:
+        return None
+    category = _get_or_create_category("Eggs", "Collected farm egg inventory")
+    unit = _get_or_create_unit("Piece", "pc")
+    item = InventoryItem.objects.filter(category=category, name__iexact=item_name).first()
+    if item is None:
+        item = InventoryItem.objects.create(
+            category=category,
+            name=item_name,
+            description=f"Harvested good eggs ({item_name.split('— ')[-1]}) synced from Egg Production",
+            quantity=Decimal("0"),
+            unit=unit,
+            reorder_level=Decimal("60"),
+            source_module="eggs",
+            is_active=True,
+            created_by=user,
+        )
+    elif item.source_module != "eggs":
+        item.source_module = "eggs"
+        item.save(update_fields=["source_module", "updated_at"])
+    return item
+
+
+def _egg_stock_for_product(product):
+    """Return available egg piece count for a given egg Product (size-specific if egg_size is set)."""
+    if getattr(product, "egg_size", ""):
+        sized_name = EGG_SIZE_INVENTORY_LABELS.get(product.egg_size)
+        if sized_name:
+            sized_item = InventoryItem.objects.filter(
+                source_module="eggs", name__iexact=sized_name, is_active=True
+            ).first()
+            return sized_item.quantity if sized_item else Decimal("0")
+    total_item = InventoryItem.objects.filter(
+        source_module="eggs", name__iexact="Farm Eggs (Good)", is_active=True
+    ).first()
+    return total_item.quantity if total_item else Decimal("0")
+
+
+def sync_egg_products_from_inventory(user=None):
+    """Keep egg-type Product inventory items in sync with size-matched (or total) egg inventory."""
+    egg_items = InventoryItem.objects.filter(
+        product__isnull=False,
+        product__product_type="eggs",
+        is_active=True,
+    ).select_related("product")
+    if not egg_items.exists():
+        return
+    for prod_item in egg_items:
+        available_eggs = _egg_stock_for_product(prod_item.product)
+        label = (prod_item.product.unit_label or "").lower()
+        if "tray" in label:
+            target = available_eggs // Decimal("30")
+        elif "dozen" in label:
+            target = available_eggs // Decimal("12")
+        else:
+            target = available_eggs
+        if prod_item.quantity != target:
+            adjust_stock(
+                prod_item,
+                "adjustment",
+                target,
+                reference=f"Egg Product Sync ({prod_item.product.display_name()})",
+                user=user,
+                notes="Auto-synced from harvested eggs in inventory",
+            )
+
+
+def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, previous_sizes=None, user=None):
+    """Synchronize an EggProduction record's total and per-size good eggs into Inventory & Products."""
+    actor = user or egg_record.recorded_by
+    item = get_or_create_egg_inventory_item(user=actor)
     delta = Decimal(str((egg_record.good_eggs or 0) - (previous_good_eggs or 0)))
     ref = f"Egg Production #{egg_record.pk} ({egg_record.flock.batch_number})"
     if delta > 0:
@@ -300,7 +353,7 @@ def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, user=None
             "in",
             delta,
             reference=ref,
-            user=user or egg_record.recorded_by,
+            user=actor,
             notes=f"Collected on {egg_record.production_date}",
         )
     elif delta < 0:
@@ -310,10 +363,43 @@ def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, user=None
             "adjustment",
             new_qty,
             reference=ref,
-            user=user or egg_record.recorded_by,
+            user=actor,
             notes=f"Adjusted from egg production update ({egg_record.production_date})",
         )
-    sync_egg_products_from_inventory(user=user or egg_record.recorded_by)
+
+    # Sync each harvested egg size into its own Eggs inventory item
+    prev_map = previous_sizes or {}
+    curr_map = egg_record.size_counts() if hasattr(egg_record, "size_counts") else {}
+    for size_code, curr_qty in curr_map.items():
+        old_qty = prev_map.get(size_code, 0) or 0
+        size_delta = Decimal(str((curr_qty or 0) - old_qty))
+        if size_delta == 0:
+            continue
+        sized_item = get_or_create_sized_egg_inventory_item(size_code, user=actor)
+        if sized_item is None:
+            continue
+        size_ref = f"Egg Harvest #{egg_record.pk} ({egg_record.flock.batch_number} · {size_code})"
+        if size_delta > 0:
+            adjust_stock(
+                sized_item,
+                "in",
+                size_delta,
+                reference=size_ref,
+                user=actor,
+                notes=f"Harvested on {egg_record.production_date}",
+            )
+        else:
+            new_size_qty = max(Decimal("0"), sized_item.quantity + size_delta)
+            adjust_stock(
+                sized_item,
+                "adjustment",
+                new_size_qty,
+                reference=size_ref,
+                user=actor,
+                notes=f"Adjusted from egg harvest update ({egg_record.production_date})",
+            )
+
+    sync_egg_products_from_inventory(user=actor)
     return item
 
 
@@ -423,15 +509,15 @@ def sync_product_to_inventory(product, user=None):
         # Compute sensible initial quantity for newly synced products
         initial_qty = Decimal("0")
         if product.product_type == "eggs":
-            egg_item = InventoryItem.objects.filter(source_module="eggs", is_active=True).first()
-            if egg_item and egg_item.quantity > 0:
+            available_eggs = _egg_stock_for_product(product)
+            if available_eggs > 0:
                 label = (product.unit_label or "").lower()
                 if "tray" in label:
-                    initial_qty = (egg_item.quantity // Decimal("30"))
+                    initial_qty = available_eggs // Decimal("30")
                 elif "dozen" in label:
-                    initial_qty = (egg_item.quantity // Decimal("12"))
+                    initial_qty = available_eggs // Decimal("12")
                 else:
-                    initial_qty = egg_item.quantity
+                    initial_qty = available_eggs
         elif product.product_type == "chicken":
             from flocks.models import FlockBatch
 

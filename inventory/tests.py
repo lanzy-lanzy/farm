@@ -460,3 +460,53 @@ class InventorySyncAndOrganizationTests(TestCase):
         DeathRecord.objects.create(flock=flock, date_recorded=self.today, quantity=10)
         chicken_prod_inv.refresh_from_db()
         self.assertEqual(chicken_prod_inv.quantity, Decimal("90"))
+
+    def test_egg_harvest_by_size_syncs_to_inventory_and_size_matched_products(self):
+        from eggs.models import EggProduction
+        from flocks.models import FlockBatch
+        from sales.models import Product
+
+        flock = FlockBatch.objects.create(
+            batch_number="LAYER-SIZE-01",
+            breed="Lohmann",
+            quantity=300,
+            date_acquired=self.today,
+            status="active",
+        )
+        small_prod = Product.objects.create(
+            name="Fresh Farm Eggs", product_type="eggs", egg_size="small", unit_label="tray", unit_price=Decimal("180.00")
+        )
+        large_prod = Product.objects.create(
+            name="Fresh Farm Eggs", product_type="eggs", egg_size="large", unit_label="tray", unit_price=Decimal("220.00")
+        )
+
+        harvest = EggProduction.objects.create(
+            flock=flock,
+            production_date=self.today,
+            small_eggs=60,
+            large_eggs=90,
+            cracked_eggs=5,
+            rejected_eggs=2,
+        )
+        self.assertEqual(harvest.good_eggs, 150)
+        self.assertEqual(harvest.total_eggs, 157)
+
+        # Per-size Eggs inventory items created & populated
+        inv_small = InventoryItem.objects.get(source_module="eggs", name="Farm Eggs — Small")
+        inv_large = InventoryItem.objects.get(source_module="eggs", name="Farm Eggs — Large")
+        self.assertEqual(inv_small.quantity, Decimal("60"))
+        self.assertEqual(inv_large.quantity, Decimal("90"))
+
+        # Size-matched Product inventory items auto-sync in trays (60/30=2, 90/30=3)
+        prod_inv_small = InventoryItem.objects.get(product=small_prod)
+        prod_inv_large = InventoryItem.objects.get(product=large_prod)
+        self.assertEqual(prod_inv_small.quantity, Decimal("2"))
+        self.assertEqual(prod_inv_large.quantity, Decimal("3"))
+
+        # Editing harvest updates both per-size inventory and product trays
+        harvest.large_eggs = 120
+        harvest.save()
+        inv_large.refresh_from_db()
+        prod_inv_large.refresh_from_db()
+        self.assertEqual(inv_large.quantity, Decimal("120"))
+        self.assertEqual(prod_inv_large.quantity, Decimal("4"))
