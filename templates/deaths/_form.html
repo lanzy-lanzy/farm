@@ -15,7 +15,8 @@
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Date</label>
-            <input type="date" name="date_recorded" value="{{ form.date_recorded.value|date:'Y-m-d'|default:'' }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+            <input type="date" name="date_recorded" max="{{ today_iso }}" value="{{ form.date_recorded.value|date:'Y-m-d'|default:form.date_recorded.value|default:'' }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+            {% if form.date_recorded.errors %}<p class="text-red-500 text-xs mt-1">{{ form.date_recorded.errors.0 }}</p>{% endif %}
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Quantity</label>

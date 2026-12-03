@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 
 from .models import EggProduction
 
@@ -35,11 +36,18 @@ class EggProductionForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["production_date"].widget.attrs["max"] = timezone.localdate().isoformat()
         for _, _, field_name in EggProduction.SIZE_FIELDS:
             self.fields[field_name].required = False
         self.fields["good_eggs"].required = False
         self.fields["cracked_eggs"].required = False
         self.fields["rejected_eggs"].required = False
+
+    def clean_production_date(self):
+        production_date = self.cleaned_data.get("production_date")
+        if production_date and production_date > timezone.localdate():
+            raise forms.ValidationError("Harvest date cannot be in the future. Choose today or a past date.")
+        return production_date
 
     def clean(self):
         cleaned = super().clean()

@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.utils import timezone
 from accounts.access import internal_only
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import HttpResponse
@@ -36,9 +37,13 @@ def death_create(request):
                 )
             return redirect("deaths:death_list")
     else:
-        form = DeathRecordForm()
+        form = DeathRecordForm(initial={"date_recorded": timezone.localdate()})
     template = "deaths/_form.html" if is_htmx(request) else "deaths/death_form.html"
-    return render(request, template, {"form": form, "flocks": flocks})
+    return render(
+        request,
+        template,
+        {"form": form, "flocks": flocks, "today_iso": timezone.localdate().isoformat()},
+    )
 
 
 @internal_only
@@ -59,7 +64,16 @@ def death_update(request, pk):
     else:
         form = DeathRecordForm(instance=record)
     template = "deaths/_form.html" if is_htmx(request) else "deaths/death_form.html"
-    return render(request, template, {"form": form, "record": record, "flocks": flocks})
+    return render(
+        request,
+        template,
+        {
+            "form": form,
+            "record": record,
+            "flocks": flocks,
+            "today_iso": timezone.localdate().isoformat(),
+        },
+    )
 
 
 @internal_only

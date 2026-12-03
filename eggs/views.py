@@ -64,7 +64,11 @@ def egg_create(request):
     else:
         form = EggProductionForm(initial={"production_date": timezone.localdate()})
     template = "eggs/_form.html" if is_htmx(request) else "eggs/egg_form.html"
-    return render(request, template, {"form": form, "flocks": flocks})
+    return render(
+        request,
+        template,
+        {"form": form, "flocks": flocks, "today_iso": timezone.localdate().isoformat()},
+    )
 
 
 @internal_only
@@ -85,7 +89,16 @@ def egg_update(request, pk):
     else:
         form = EggProductionForm(instance=record)
     template = "eggs/_form.html" if is_htmx(request) else "eggs/egg_form.html"
-    return render(request, template, {"form": form, "record": record, "flocks": flocks})
+    return render(
+        request,
+        template,
+        {
+            "form": form,
+            "record": record,
+            "flocks": flocks,
+            "today_iso": timezone.localdate().isoformat(),
+        },
+    )
 
 
 @internal_only
