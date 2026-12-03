@@ -76,12 +76,58 @@ def adjust_stock(item, transaction_type, quantity, reference, user=None, notes=N
 def mapped_item_for_product(product_type, product_name=None):
     """Find the InventoryItem whose stock sales draw from (product match first, then type)."""
     if product_name:
+        cleaned = product_name.strip()
+        # Match either InventoryItem.name (which stores product.display_name()) or product.name
+        by_inv_name = InventoryItem.objects.filter(
+            product__isnull=False,
+            product__product_type=product_type,
+            name__iexact=cleaned,
+            is_active=True,
+        ).select_related("product").first()
+        if by_inv_name is not None:
+            return by_inv_name
         by_product = InventoryItem.objects.filter(
-            product__name__iexact=product_name, is_active=True
-        ).first()
+            product__name__iexact=cleaned,
+            product__product_type=product_type,
+            is_active=True,
+        ).select_related("product").first()
         if by_product is not None:
             return by_product
     return InventoryItem.objects.filter(sales_product_type=product_type, is_active=True).first()
+
+
+def _infer_egg_size_from_name(name):
+    lower = (name or "").lower()
+    if "extra large" in lower or "(xl)" in lower:
+        return "extra_large"
+    if "jumbo" in lower:
+        return "jumbo"
+    if "large" in lower:
+        return "large"
+    if "medium" in lower:
+        return "medium"
+    if "small" in lower:
+        return "small"
+    return ""
+
+
+def _safe_deduct(item, quantity, reference, user=None, notes=None):
+    """Deduct quantity from item, clamping at 0 if current stock is smaller."""
+    qty = Decimal(str(quantity or 0))
+    if item is None or qty <= 0:
+        return None
+    if item.quantity >= qty:
+        return adjust_stock(item, "out", qty, reference=reference, user=user, notes=notes)
+    if item.quantity > 0:
+        return adjust_stock(
+            item,
+            "adjustment",
+            Decimal("0"),
+            reference=reference,
+            user=user,
+            notes=notes or "Stock depleted by sale",
+        )
+    return None
 
 
 def sale_stock_block_reason(product_type, quantity, product_name=None):
@@ -98,18 +144,89 @@ def sale_stock_block_reason(product_type, quantity, product_name=None):
 
 
 def deduct_for_sale(sale, user=None):
+    """Deduct sold quantity from Inventory and all linked source records (Eggs / Flocks / Products)."""
+    ref = f"Sales Record #{sale.pk}"
+    if InventoryTransaction.objects.filter(reference=ref).exists():
+        return None
+
     item = mapped_item_for_product(sale.product_type, product_name=sale.product_name)
+    qty = Decimal(str(sale.quantity or 0))
+    if qty <= 0:
+        return None
+
+    # 1. Eggs sale -> deduct pieces from per-size + total Eggs inventory, then refresh egg Products
+    if sale.product_type == "eggs":
+        product = item.product if item and item.product_id else None
+        unit_label = (product.unit_label if product else "").lower()
+        egg_size = (product.egg_size if product else "") or _infer_egg_size_from_name(sale.product_name)
+
+        if "tray" in unit_label or "tray" in (sale.product_name or "").lower():
+            pieces = qty * Decimal("30")
+        elif "dozen" in unit_label or "dozen" in (sale.product_name or "").lower():
+            pieces = qty * Decimal("12")
+        else:
+            pieces = qty
+
+        txn = None
+        if egg_size:
+            sized_name = EGG_SIZE_INVENTORY_LABELS.get(egg_size)
+            sized_item = (
+                InventoryItem.objects.filter(source_module="eggs", name__iexact=sized_name, is_active=True).first()
+                if sized_name
+                else None
+            )
+            if sized_item is not None:
+                txn = _safe_deduct(
+                    sized_item,
+                    pieces,
+                    reference=f"{ref} ({egg_size})",
+                    user=user,
+                    notes=f"Sold {qty} {sale.product_name}",
+                )
+
+        total_egg_item = InventoryItem.objects.filter(
+            source_module="eggs", name__iexact="Farm Eggs (Good)", is_active=True
+        ).first()
+        if total_egg_item is not None:
+            total_txn = _safe_deduct(
+                total_egg_item,
+                pieces,
+                reference=ref,
+                user=user,
+                notes=f"Sold {qty} {sale.product_name}",
+            )
+            txn = txn or total_txn
+
+        sync_egg_products_from_inventory(user=user)
+        return txn
+
+    # 2. Live chicken sale -> deduct heads from linked FlockBatch (or FIFO active flocks)
+    if sale.product_type == "chicken":
+        from flocks.models import FlockBatch
+
+        heads_remaining = int(qty)
+        if heads_remaining > 0:
+            if sale.flock_id:
+                target_flocks = [sale.flock]
+            else:
+                target_flocks = list(
+                    FlockBatch.objects.filter(status="active", current_quantity__gt=0).order_by("date_acquired", "pk")
+                )
+            for flock in target_flocks:
+                if heads_remaining <= 0:
+                    break
+                take = min(flock.current_quantity or 0, heads_remaining)
+                if take > 0:
+                    flock.current_quantity = max(0, (flock.current_quantity or 0) - take)
+                    flock.save()
+                    heads_remaining -= take
+            # FlockBatch.save() already syncs Flock inventory and Chicken Product inventory!
+            return None
+
+    # 3. Other products (dressed, manure, other) -> deduct directly from matched InventoryItem
     if item is None:
         return None
-    if item.quantity < sale.quantity:
-        return None
-    return adjust_stock(
-        item,
-        "out",
-        sale.quantity,
-        reference=f"Sales Record #{sale.pk}",
-        user=user,
-    )
+    return _safe_deduct(item, qty, reference=ref, user=user, notes=f"Sold {qty} {sale.product_name}")
 
 
 def stock_target_for_notice(notice):
@@ -137,6 +254,61 @@ def receive_for_notice(notice, user=None):
 # ---------------------------------------------------------------------------
 # Farm-operation & Product synchronization
 # ---------------------------------------------------------------------------
+
+
+DEFAULT_EGG_PRICES = {
+    "small": Decimal("180.00"),
+    "medium": Decimal("200.00"),
+    "large": Decimal("220.00"),
+    "extra_large": Decimal("240.00"),
+    "jumbo": Decimal("260.00"),
+}
+
+
+def ensure_chicken_product_for_flocks(user=None):
+    """Ensure a sellable 'Live Chicken' catalog Product exists once active flocks are recorded."""
+    from sales.models import Product
+
+    if Product.objects.filter(product_type="chicken").exists():
+        return
+    Product.objects.create(
+        name="Live Chicken",
+        product_type="chicken",
+        unit_label="head",
+        unit_price=Decimal("190.00"),
+        is_active=True,
+        created_by=user,
+    )
+
+
+def ensure_egg_product_for_size(size_code, user=None):
+    """Ensure a sellable egg catalog Product exists for a harvested egg size."""
+    from sales.models import Product
+
+    if size_code:
+        if Product.objects.filter(product_type="eggs", egg_size=size_code).exists():
+            return
+        Product.objects.create(
+            name="Fresh Eggs",
+            product_type="eggs",
+            egg_size=size_code,
+            unit_label="tray",
+            unit_price=DEFAULT_EGG_PRICES.get(size_code, Decimal("210.00")),
+            is_active=True,
+            created_by=user,
+        )
+    else:
+        if Product.objects.filter(product_type="eggs").exists():
+            return
+        Product.objects.create(
+            name="Fresh Eggs",
+            product_type="eggs",
+            egg_size="",
+            unit_label="tray",
+            unit_price=Decimal("210.00"),
+            is_active=True,
+            created_by=user,
+        )
 
 
 def sync_flock_to_inventory(flock, user=None):
@@ -170,6 +342,7 @@ def sync_flock_to_inventory(flock, user=None):
                 user=user or flock.created_by,
                 notes="Initial flock inventory sync",
             )
+            ensure_chicken_product_for_flocks(user=user or flock.created_by)
         sync_flock_products_from_inventory(user=user or flock.created_by)
         return item
 
@@ -365,10 +538,13 @@ def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, previous_
             notes=f"Adjusted from egg production update ({egg_record.production_date})",
         )
 
-    # Sync each harvested egg size into its own Eggs inventory item
+    # Sync each harvested egg size into its own Eggs inventory item & ensure sellable Product
     prev_map = previous_sizes or {}
     curr_map = egg_record.size_counts() if hasattr(egg_record, "size_counts") else {}
+    any_sized = False
     for size_code, curr_qty in curr_map.items():
+        if (curr_qty or 0) > 0:
+            any_sized = True
         old_qty = prev_map.get(size_code, 0) or 0
         size_delta = Decimal(str((curr_qty or 0) - old_qty))
         if size_delta == 0:
@@ -386,6 +562,7 @@ def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, previous_
                 user=actor,
                 notes=f"Harvested on {egg_record.production_date}",
             )
+            ensure_egg_product_for_size(size_code, user=actor)
         else:
             new_size_qty = max(Decimal("0"), sized_item.quantity + size_delta)
             adjust_stock(
@@ -396,6 +573,9 @@ def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, previous_
                 user=actor,
                 notes=f"Adjusted from egg harvest update ({egg_record.production_date})",
             )
+
+    if not any_sized and delta > 0:
+        ensure_egg_product_for_size("", user=actor)
 
     sync_egg_products_from_inventory(user=actor)
     return item

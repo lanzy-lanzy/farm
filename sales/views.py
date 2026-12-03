@@ -103,7 +103,9 @@ def sales_create(request):
                 if record.payment_status != "paid"
                 else None
             )
-            stock_reason = sale_stock_block_reason(record.product_type, record.quantity)
+            stock_reason = sale_stock_block_reason(
+                record.product_type, record.quantity, product_name=record.product_name
+            )
             if stock_reason:
                 form.add_error(None, f"Insufficient stock — {stock_reason}")
             elif reason and not is_elevated(request.user):
@@ -536,7 +538,9 @@ def order_request_convert(request, pk):
                         f"Credit limit exceeded — {reason} Record as paid, take a partial payment, or ask an owner/administrator to override.",
                     )
                 else:
-                    stock_reason = sale_stock_block_reason(record.product_type, record.quantity)
+                    stock_reason = sale_stock_block_reason(
+                record.product_type, record.quantity, product_name=record.product_name
+            )
                     if stock_reason:
                         form.add_error(None, f"Insufficient stock — {stock_reason}")
                     else:

@@ -77,7 +77,9 @@ def complete_order(order, actor, *, note=None, notify_buyer_title=None, notify_t
     record = order.sales_record
 
     if auto_sale and record is None:
-        stock_reason = sale_stock_block_reason(order.product_type, order.quantity)
+        stock_reason = sale_stock_block_reason(
+            order.product_type, order.quantity, product_name=order.product_name
+        )
         if stock_reason:
             raise WorkflowError(f"Insufficient stock — {stock_reason}")
 

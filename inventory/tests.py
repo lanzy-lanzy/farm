@@ -510,3 +510,79 @@ class InventorySyncAndOrganizationTests(TestCase):
         prod_inv_large.refresh_from_db()
         self.assertEqual(inv_large.quantity, Decimal("120"))
         self.assertEqual(prod_inv_large.quantity, Decimal("4"))
+
+    def test_harvest_and_flock_auto_create_products_and_sale_deducts_all_linked(self):
+        from eggs.models import EggProduction
+        from flocks.models import FlockBatch
+        from inventory.services import deduct_for_sale
+        from sales.models import Product, SalesRecord
+
+        # 1. Recording a flock auto-creates sellable 'Live Chicken' Product + Inventory
+        flock = FlockBatch.objects.create(
+            batch_number="AUTO-PROD-01",
+            breed="Lohmann Brown",
+            quantity=100,
+            date_acquired=self.today,
+            status="active",
+        )
+        chicken_prod = Product.objects.get(product_type="chicken")
+        chicken_prod_inv = InventoryItem.objects.get(product=chicken_prod)
+        flock_inv = InventoryItem.objects.get(flock=flock)
+        self.assertEqual(chicken_prod_inv.quantity, Decimal("100"))
+        self.assertEqual(flock_inv.quantity, Decimal("100"))
+
+        # 2. Recording an egg harvest auto-creates sellable sized Egg Products + Inventory
+        EggProduction.objects.create(
+            flock=flock,
+            production_date=self.today,
+            small_eggs=60,
+            large_eggs=90,
+        )
+        small_prod = Product.objects.get(product_type="eggs", egg_size="small")
+        large_prod = Product.objects.get(product_type="eggs", egg_size="large")
+        small_prod_inv = InventoryItem.objects.get(product=small_prod)
+        large_prod_inv = InventoryItem.objects.get(product=large_prod)
+        inv_large = InventoryItem.objects.get(source_module="eggs", name="Farm Eggs — Large")
+        inv_good = InventoryItem.objects.get(source_module="eggs", name="Farm Eggs (Good)")
+        self.assertEqual(small_prod_inv.quantity, Decimal("2"))
+        self.assertEqual(large_prod_inv.quantity, Decimal("3"))
+
+        # 3. Selling 2 trays of 'Fresh Eggs (Large)' deducts 60 pcs from Large Eggs, Total Good Eggs, and Large Product
+        egg_sale = SalesRecord.objects.create(
+            product_type="eggs",
+            product_name=large_prod.display_name(),
+            quantity=Decimal("2"),
+            unit_price=Decimal("220.00"),
+            date_sold=self.today,
+            payment_status="paid",
+            amount_paid=Decimal("440.00"),
+        )
+        deduct_for_sale(egg_sale, user=self.admin)
+
+        inv_large.refresh_from_db()
+        inv_good.refresh_from_db()
+        large_prod_inv.refresh_from_db()
+        small_prod_inv.refresh_from_db()
+        self.assertEqual(inv_large.quantity, Decimal("30"))
+        self.assertEqual(inv_good.quantity, Decimal("90"))
+        self.assertEqual(large_prod_inv.quantity, Decimal("1"))
+        self.assertEqual(small_prod_inv.quantity, Decimal("2"))  # untouched!
+
+        # 4. Selling 25 heads of 'Live Chicken' deducts from FlockBatch, Flock Inventory, and Chicken Product Inventory
+        chicken_sale = SalesRecord.objects.create(
+            product_type="chicken",
+            product_name=chicken_prod.display_name(),
+            quantity=Decimal("25"),
+            unit_price=Decimal("190.00"),
+            date_sold=self.today,
+            payment_status="paid",
+            amount_paid=Decimal("4750.00"),
+        )
+        deduct_for_sale(chicken_sale, user=self.admin)
+
+        flock.refresh_from_db()
+        flock_inv.refresh_from_db()
+        chicken_prod_inv.refresh_from_db()
+        self.assertEqual(flock.current_quantity, 75)
+        self.assertEqual(flock_inv.quantity, Decimal("75"))
+        self.assertEqual(chicken_prod_inv.quantity, Decimal("75"))
