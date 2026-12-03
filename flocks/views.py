@@ -1,11 +1,13 @@
 from django.contrib import messages
-from accounts.access import internal_only
+from django.db.models import Count
+from django.urls import reverse
+from accounts.access import admin_or_owner_required, internal_only
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.http import HttpResponse
 
-from .forms import FlockBatchForm
-from .models import FlockBatch
+from .forms import FlockBatchForm, FlockCategoryForm
+from .models import FlockBatch, FlockCategory
 from notifications.utils import log_activity
 
 
@@ -15,7 +17,7 @@ def is_htmx(request):
 
 @internal_only
 def flock_list(request):
-    flocks = FlockBatch.objects.all()
+    flocks = FlockBatch.objects.select_related("category").all()
     status_filter = request.GET.get("status", "")
     if status_filter:
         flocks = flocks.filter(status=status_filter)
@@ -46,7 +48,7 @@ def flock_create(request):
     else:
         form = FlockBatchForm()
     template = "flocks/_form.html" if is_htmx(request) else "flocks/flock_form.html"
-    return render(request, template, {"form": form})
+    return render(request, template, {"form": form, "categories": FlockCategory.objects.all()})
 
 
 @internal_only
@@ -66,7 +68,7 @@ def flock_update(request, pk):
     else:
         form = FlockBatchForm(instance=flock)
     template = "flocks/_form.html" if is_htmx(request) else "flocks/flock_form.html"
-    return render(request, template, {"form": form, "flock": flock})
+    return render(request, template, {"form": form, "flock": flock, "categories": FlockCategory.objects.all()})
 
 
 @internal_only
@@ -83,3 +85,82 @@ def flock_delete(request, pk):
         return redirect("flocks:flock_list")
     template = "flocks/_delete.html" if is_htmx(request) else "flocks/flock_confirm_delete.html"
     return render(request, template, {"flock": flock})
+
+
+@admin_or_owner_required
+def category_list(request):
+    return render(
+        request,
+        "inventory/lookup_list.html",
+        {
+            "rows": FlockCategory.objects.annotate(item_count=Count("flocks")),
+            "kind": "category",
+            "form_title": "Flock Categories",
+            "label": "Flock Category",
+            "create_route": "flocks:category_create",
+            "edit_route": "flocks:category_update",
+            "delete_route": "flocks:category_delete",
+            "back_url": reverse("flocks:flock_list"),
+        },
+    )
+
+
+@admin_or_owner_required
+def category_create(request):
+    form = FlockCategoryForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        cat = form.save()
+        log_activity(request.user, "create", "FlockCategory", cat.pk, cat.name, "Created flock category")
+        messages.success(request, f"Flock category '{cat.name}' created.")
+        return redirect("flocks:category_list")
+    return render(
+        request,
+        "inventory/_page_form.html",
+        {
+            "form": form,
+            "form_title": "Add Flock Category",
+            "back_url": reverse("flocks:category_list"),
+        },
+    )
+
+
+@admin_or_owner_required
+def category_update(request, pk):
+    cat = get_object_or_404(FlockCategory, pk=pk)
+    form = FlockCategoryForm(request.POST or None, instance=cat)
+    if request.method == "POST" and form.is_valid():
+        cat = form.save()
+        log_activity(request.user, "update", "FlockCategory", cat.pk, cat.name, "Updated flock category")
+        messages.success(request, f"Flock category '{cat.name}' updated.")
+        return redirect("flocks:category_list")
+    return render(
+        request,
+        "inventory/_page_form.html",
+        {
+            "form": form,
+            "form_title": "Edit Flock Category",
+            "back_url": reverse("flocks:category_list"),
+        },
+    )
+
+
+@admin_or_owner_required
+def category_delete(request, pk):
+    cat = get_object_or_404(FlockCategory, pk=pk)
+    error = "This category is assigned to one or more flocks and cannot be deleted." if cat.flocks.exists() else ""
+    if request.method == "POST" and not error:
+        name = cat.name
+        cat.delete()
+        log_activity(request.user, "delete", "FlockCategory", pk, name, "Deleted flock category")
+        messages.success(request, f"Flock category '{name}' deleted.")
+        return redirect("flocks:category_list")
+    return render(
+        request,
+        "inventory/inventory_confirm_delete.html",
+        {
+            "delete_title": "Delete Flock Category",
+            "object_name": cat.name,
+            "delete_error": error,
+            "back_url": reverse("flocks:category_list"),
+        },
+    )

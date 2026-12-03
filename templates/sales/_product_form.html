@@ -21,8 +21,14 @@
             {{ form.product_type }}
             {% if form.product_type.errors %}<p class="text-red-500 text-xs mt-1">{{ form.product_type.errors.0 }}</p>{% endif %}
         </div>
+        <div id="egg-size-field-wrap" {% if form.product_type.value and form.product_type.value != 'eggs' %}class="hidden"{% endif %}>
+            <label for="{{ form.egg_size.id_for_label }}" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Egg Size</label>
+            {{ form.egg_size }}
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Same product name is allowed only when egg sizes differ.</p>
+            {% if form.egg_size.errors %}<p class="text-red-500 text-xs mt-1">{{ form.egg_size.errors.0 }}</p>{% endif %}
+        </div>
         <div>
-            <label for="{{ form.unit_label.id_for_label }}" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Unit Label</label>
+            <label for="{{ form.unit_label.id_for_label }}" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Unit Measurement</label>
             {{ form.unit_label }}
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ form.unit_label.help_text }}</p>
             {% if form.unit_label.errors %}<p class="text-red-500 text-xs mt-1">{{ form.unit_label.errors.0 }}</p>{% endif %}
@@ -58,4 +64,19 @@
         <button type="submit" class="px-5 py-2.5 text-sm font-medium text-white bg-green-700 hover:bg-green-800 rounded-xl shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer">Save</button>
     </div>
 </form>
+<script>
+(function () {
+    const typeSel = document.getElementById('{{ form.product_type.id_for_label }}');
+    const sizeWrap = document.getElementById('egg-size-field-wrap');
+    const sizeSel = document.getElementById('{{ form.egg_size.id_for_label }}');
+    if (!typeSel || !sizeWrap) return;
+    function sync() {
+        const isEggs = typeSel.value === 'eggs';
+        sizeWrap.classList.toggle('hidden', !isEggs);
+        if (!isEggs && sizeSel) sizeSel.value = '';
+    }
+    typeSel.addEventListener('change', sync);
+    sync();
+})();
+</script>
 {% endblock %}

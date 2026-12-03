@@ -1,10 +1,12 @@
 from django.contrib import messages
-from accounts.access import internal_only
+from django.db.models import Count
+from django.urls import reverse
+from accounts.access import admin_or_owner_required, internal_only
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import HttpResponse
 
-from .forms import FeedingRecordForm
-from .models import FeedingRecord
+from .forms import FeedCategoryForm, FeedingRecordForm
+from .models import FeedCategory, FeedingRecord
 from flocks.models import FlockBatch
 from inventory.models import InventoryItem
 from notifications.utils import log_activity
@@ -16,7 +18,7 @@ def is_htmx(request):
 
 @internal_only
 def feeding_list(request):
-    records = FeedingRecord.objects.all()
+    records = FeedingRecord.objects.select_related("flock", "feed_category", "feed_item").all()
     return render(request, "feeding/feeding_list.html", {"records": records})
 
 
@@ -24,6 +26,7 @@ def feeding_list(request):
 def feeding_create(request):
     flocks = FlockBatch.objects.filter(status="active")
     feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True)
+    feed_categories = FeedCategory.objects.all()
     if request.method == "POST":
         form = FeedingRecordForm(request.POST)
         if form.is_valid():
@@ -40,7 +43,11 @@ def feeding_create(request):
     else:
         form = FeedingRecordForm()
     template = "feeding/_form.html" if is_htmx(request) else "feeding/feeding_form.html"
-    return render(request, template, {"form": form, "flocks": flocks, "feed_items": feed_items})
+    return render(
+        request,
+        template,
+        {"form": form, "flocks": flocks, "feed_items": feed_items, "feed_categories": feed_categories},
+    )
 
 
 @internal_only
@@ -48,6 +55,7 @@ def feeding_update(request, pk):
     record = get_object_or_404(FeedingRecord, pk=pk)
     flocks = FlockBatch.objects.filter(status="active")
     feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True)
+    feed_categories = FeedCategory.objects.all()
     if request.method == "POST":
         form = FeedingRecordForm(request.POST, instance=record)
         if form.is_valid():
@@ -62,7 +70,17 @@ def feeding_update(request, pk):
     else:
         form = FeedingRecordForm(instance=record)
     template = "feeding/_form.html" if is_htmx(request) else "feeding/feeding_form.html"
-    return render(request, template, {"form": form, "record": record, "flocks": flocks, "feed_items": feed_items})
+    return render(
+        request,
+        template,
+        {
+            "form": form,
+            "record": record,
+            "flocks": flocks,
+            "feed_items": feed_items,
+            "feed_categories": feed_categories,
+        },
+    )
 
 
 @internal_only
@@ -85,3 +103,82 @@ def feeding_delete(request, pk):
 def feeding_history(request, flock_id):
     records = FeedingRecord.objects.filter(flock_id=flock_id)
     return render(request, "feeding/feeding_history.html", {"records": records})
+
+
+@admin_or_owner_required
+def category_list(request):
+    return render(
+        request,
+        "inventory/lookup_list.html",
+        {
+            "rows": FeedCategory.objects.annotate(item_count=Count("feeding_records")),
+            "kind": "category",
+            "form_title": "Feed Categories",
+            "label": "Feed Category",
+            "create_route": "feeding:category_create",
+            "edit_route": "feeding:category_update",
+            "delete_route": "feeding:category_delete",
+            "back_url": reverse("feeding:feeding_list"),
+        },
+    )
+
+
+@admin_or_owner_required
+def category_create(request):
+    form = FeedCategoryForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        cat = form.save()
+        log_activity(request.user, "create", "FeedCategory", cat.pk, cat.name, "Created feed category")
+        messages.success(request, f"Feed category '{cat.name}' created.")
+        return redirect("feeding:category_list")
+    return render(
+        request,
+        "inventory/_page_form.html",
+        {
+            "form": form,
+            "form_title": "Add Feed Category",
+            "back_url": reverse("feeding:category_list"),
+        },
+    )
+
+
+@admin_or_owner_required
+def category_update(request, pk):
+    cat = get_object_or_404(FeedCategory, pk=pk)
+    form = FeedCategoryForm(request.POST or None, instance=cat)
+    if request.method == "POST" and form.is_valid():
+        cat = form.save()
+        log_activity(request.user, "update", "FeedCategory", cat.pk, cat.name, "Updated feed category")
+        messages.success(request, f"Feed category '{cat.name}' updated.")
+        return redirect("feeding:category_list")
+    return render(
+        request,
+        "inventory/_page_form.html",
+        {
+            "form": form,
+            "form_title": "Edit Feed Category",
+            "back_url": reverse("feeding:category_list"),
+        },
+    )
+
+
+@admin_or_owner_required
+def category_delete(request, pk):
+    cat = get_object_or_404(FeedCategory, pk=pk)
+    error = "This category is used by feeding records and cannot be deleted." if cat.feeding_records.exists() else ""
+    if request.method == "POST" and not error:
+        name = cat.name
+        cat.delete()
+        log_activity(request.user, "delete", "FeedCategory", pk, name, "Deleted feed category")
+        messages.success(request, f"Feed category '{name}' deleted.")
+        return redirect("feeding:category_list")
+    return render(
+        request,
+        "inventory/inventory_confirm_delete.html",
+        {
+            "delete_title": "Delete Feed Category",
+            "object_name": cat.name,
+            "delete_error": error,
+            "back_url": reverse("feeding:category_list"),
+        },
+    )

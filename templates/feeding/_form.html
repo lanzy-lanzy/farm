@@ -14,6 +14,15 @@
             </select>
         </div>
         <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Feed Category</label>
+            <select name="feed_category" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all">
+                <option value="">— Select Feed Category —</option>
+                {% for cat in feed_categories %}
+                <option value="{{ cat.pk }}" {% if form.feed_category.value|stringformat:'s' == cat.pk|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Feed Item</label>
             <select name="feed_item" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
                 {% for item in feed_items %}

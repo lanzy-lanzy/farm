@@ -74,10 +74,38 @@ class Product(models.Model):
         "other": "images/products/eggs_medium.jpg",
     }
 
+    EGG_SIZE_CHOICES = [
+        ("", "— Not Applicable —"),
+        ("pewee", "Pewee"),
+        ("pullet", "Pullet"),
+        ("small", "Small"),
+        ("medium", "Medium"),
+        ("large", "Large"),
+        ("extra_large", "Extra Large (XL)"),
+        ("jumbo", "Jumbo"),
+    ]
+
+    UNIT_LABEL_CHOICES = [
+        ("tray", "Tray (30 pcs)"),
+        ("dozen", "Dozen (12 pcs)"),
+        ("pc", "Piece (pc)"),
+        ("head", "Head"),
+        ("kg", "Kilogram (kg)"),
+        ("sack", "Sack"),
+        ("pack", "Pack"),
+    ]
+
     name = models.CharField(max_length=200)
     product_type = models.CharField(max_length=20, choices=SalesRecord.PRODUCT_CHOICES)
+    egg_size = models.CharField(
+        max_length=20,
+        choices=EGG_SIZE_CHOICES,
+        blank=True,
+        default="",
+        help_text="Egg measurement/size (required when multiple egg products share a name).",
+    )
     unit_label = models.CharField(
-        max_length=50, default="pc", help_text='What one quantity unit means, e.g. "tray", "kg", "sack".'
+        max_length=50, default="tray", help_text='Measurement unit, e.g. "tray", "dozen", "kg", "head", "sack".'
     )
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     image = models.ImageField(
@@ -108,8 +136,15 @@ class Product(models.Model):
         verbose_name_plural = "Products"
         ordering = ["product_type", "name"]
 
+    def display_name(self) -> str:
+        if self.product_type == "eggs" and self.egg_size:
+            size_label = self.get_egg_size_display()
+            if size_label.lower() not in (self.name or "").lower():
+                return f"{self.name} ({size_label})"
+        return self.name
+
     def __str__(self):
-        return f"{self.name} ({self.unit_label})"
+        return f"{self.display_name()} ({self.unit_label})"
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)

@@ -1,6 +1,16 @@
 from django import forms
 
-from .models import FlockBatch
+from .models import FlockBatch, FlockCategory
+
+
+class FlockCategoryForm(forms.ModelForm):
+    class Meta:
+        model = FlockCategory
+        fields = ["name", "description"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "form-input", "placeholder": "e.g. Layer, Broiler, Native"}),
+            "description": forms.Textarea(attrs={"class": "form-input", "rows": 3}),
+        }
 
 
 class FlockBatchForm(forms.ModelForm):
@@ -8,6 +18,7 @@ class FlockBatchForm(forms.ModelForm):
         model = FlockBatch
         fields = [
             "batch_number",
+            "category",
             "breed",
             "quantity",
             "age_days",
@@ -19,6 +30,7 @@ class FlockBatchForm(forms.ModelForm):
         ]
         widgets = {
             "batch_number": forms.TextInput(attrs={"class": "form-input"}),
+            "category": forms.Select(attrs={"class": "form-input"}),
             "breed": forms.TextInput(attrs={"class": "form-input"}),
             "quantity": forms.NumberInput(attrs={"class": "form-input"}),
             "age_days": forms.NumberInput(attrs={"class": "form-input"}),

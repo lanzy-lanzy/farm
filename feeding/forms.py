@@ -1,6 +1,16 @@
 from django import forms
 
-from .models import FeedingRecord
+from .models import FeedCategory, FeedingRecord
+
+
+class FeedCategoryForm(forms.ModelForm):
+    class Meta:
+        model = FeedCategory
+        fields = ["name", "description"]
+        widgets = {
+            "name": forms.TextInput(attrs={"class": "form-input", "placeholder": "e.g. Chick Starter, Layer Mash"}),
+            "description": forms.Textarea(attrs={"class": "form-input", "rows": 3}),
+        }
 
 
 class FeedingRecordForm(forms.ModelForm):
@@ -8,6 +18,7 @@ class FeedingRecordForm(forms.ModelForm):
         model = FeedingRecord
         fields = [
             "flock",
+            "feed_category",
             "feed_item",
             "quantity_used",
             "feeding_date",
@@ -16,6 +27,7 @@ class FeedingRecordForm(forms.ModelForm):
         ]
         widgets = {
             "flock": forms.Select(attrs={"class": "form-input"}),
+            "feed_category": forms.Select(attrs={"class": "form-input"}),
             "feed_item": forms.Select(attrs={"class": "form-input"}),
             "quantity_used": forms.NumberInput(attrs={"class": "form-input"}),
             "feeding_date": forms.DateInput(attrs={"class": "form-input", "type": "date"}),

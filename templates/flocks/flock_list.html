@@ -7,10 +7,15 @@
             <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Flock Management</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your chicken flock batches</p>
         </div>
-        <button hx-get="{% url 'flocks:flock_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="bg-green-700 hover:bg-green-800 text-white px-5 py-2.5 rounded-xl font-medium shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer inline-flex items-center space-x-2 self-start">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
-            <span>Add Flock</span>
-        </button>
+        <div class="flex items-center gap-2 self-start">
+            {% if user.is_admin_user or user.is_owner %}
+            <a href="{% url 'flocks:category_list' %}" class="px-4 py-2.5 text-sm font-medium rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-white transition-colors">Flock Categories</a>
+            {% endif %}
+            <button hx-get="{% url 'flocks:flock_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="bg-green-700 hover:bg-green-800 text-white px-5 py-2.5 rounded-xl font-medium shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer inline-flex items-center space-x-2">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                <span>Add Flock</span>
+            </button>
+        </div>
     </div>
 
     <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
@@ -31,6 +36,9 @@
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                         <td class="px-5 py-4">
                             <span class="font-medium text-gray-800 dark:text-white">{{ flock.batch_number }}</span>
+                            {% if flock.category %}
+                            <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{{ flock.category.name }}</span>
+                            {% endif %}
                         </td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ flock.breed }}</td>
                         <td class="px-5 py-4">

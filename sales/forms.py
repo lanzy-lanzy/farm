@@ -34,17 +34,21 @@ class SalesRecordForm(forms.ModelForm):
 
 
 class ProductForm(forms.ModelForm):
+    unit_label = forms.ChoiceField(
+        choices=Product.UNIT_LABEL_CHOICES,
+        widget=forms.Select(attrs={"class": "form-input"}),
+        help_text="Select the measurement unit (e.g. Tray, Dozen, Piece, Kg, Head, Sack).",
+    )
+
     class Meta:
         model = Product
-        fields = ["name", "product_type", "unit_label", "unit_price", "image", "is_active"]
+        fields = ["name", "product_type", "egg_size", "unit_label", "unit_price", "image", "is_active"]
         widgets = {
             "name": forms.TextInput(
-                attrs={"class": "form-input", "placeholder": "e.g. Large Eggs (Tray)"}
+                attrs={"class": "form-input", "placeholder": "e.g. Fresh Farm Eggs"}
             ),
             "product_type": forms.Select(attrs={"class": "form-input"}),
-            "unit_label": forms.TextInput(
-                attrs={"class": "form-input", "placeholder": "tray, kg, head, sack"}
-            ),
+            "egg_size": forms.Select(attrs={"class": "form-input"}),
             "unit_price": forms.NumberInput(
                 attrs={"class": "form-input", "step": "0.01", "min": "0"}
             ),
@@ -61,14 +65,47 @@ class ProductForm(forms.ModelForm):
             ),
         }
 
-    def clean_name(self):
-        name = self.cleaned_data["name"].strip()
-        duplicates = Product.objects.filter(name__iexact=name)
-        if self.instance.pk:
-            duplicates = duplicates.exclude(pk=self.instance.pk)
-        if duplicates.exists():
-            raise forms.ValidationError("A product with this name already exists.")
-        return name
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        current_unit = getattr(self.instance, "unit_label", None)
+        choices = list(Product.UNIT_LABEL_CHOICES)
+        if current_unit and all(c[0] != current_unit for c in choices):
+            choices.append((current_unit, current_unit))
+        self.fields["unit_label"].choices = choices
+        self.fields["egg_size"].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        name = (cleaned.get("name") or "").strip()
+        product_type = cleaned.get("product_type")
+        egg_size = (cleaned.get("egg_size") or "").strip()
+
+        if product_type != "eggs":
+            cleaned["egg_size"] = ""
+            egg_size = ""
+
+        if name:
+            cleaned["name"] = name
+            same_name = Product.objects.filter(name__iexact=name)
+            if self.instance.pk:
+                same_name = same_name.exclude(pk=self.instance.pk)
+
+            if same_name.exists():
+                if product_type == "eggs":
+                    if not egg_size:
+                        self.add_error(
+                            "egg_size",
+                            "A product with this name already exists. Select a distinct egg size.",
+                        )
+                    elif same_name.filter(egg_size=egg_size).exists():
+                        size_label = dict(Product.EGG_SIZE_CHOICES).get(egg_size, egg_size)
+                        self.add_error(
+                            "name",
+                            f"A product named '{name}' with size '{size_label}' already exists.",
+                        )
+                else:
+                    self.add_error("name", "A product with this name already exists.")
+        return cleaned
 
     def clean_unit_price(self):
         price = self.cleaned_data["unit_price"]

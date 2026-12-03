@@ -518,3 +518,118 @@ class SalesResetAndBulkDeleteTests(TestCase):
         self.assertFalse(SalesRecord.objects.filter(pk=s2.pk).exists())
         self.assertTrue(SalesRecord.objects.filter(pk=s3.pk).exists())
         self.assertContains(resp, "Deleted 2 sales records.")
+
+
+class ProductEggSizeAndCategoryManagementTests(TestCase):
+    def setUp(self):
+        self.admin = make_user("cat_admin", "admin")
+        self.staff = make_user("cat_staff", "staff")
+
+    def test_product_duplicate_name_blocked_unless_egg_size_varies(self):
+        from sales.forms import ProductForm
+
+        # 1. Create 'Fresh Eggs' (Small) -> valid
+        f1 = ProductForm(data={
+            "name": "Fresh Eggs",
+            "product_type": "eggs",
+            "egg_size": "small",
+            "unit_label": "tray",
+            "unit_price": "190.00",
+            "is_active": True,
+        })
+        self.assertTrue(f1.is_valid(), f1.errors)
+        p_small = f1.save()
+
+        # 2. Same name 'Fresh Eggs' with DIFFERENT size (Large) -> valid!
+        f2 = ProductForm(data={
+            "name": "Fresh Eggs",
+            "product_type": "eggs",
+            "egg_size": "large",
+            "unit_label": "tray",
+            "unit_price": "220.00",
+            "is_active": True,
+        })
+        self.assertTrue(f2.is_valid(), f2.errors)
+        p_large = f2.save()
+        self.assertEqual(p_small.display_name(), "Fresh Eggs (Small)")
+        self.assertEqual(p_large.display_name(), "Fresh Eggs (Large)")
+
+        # 3. Same name 'Fresh Eggs' with SAME size (Large) -> blocked!
+        f_dup = ProductForm(data={
+            "name": "fresh eggs",
+            "product_type": "eggs",
+            "egg_size": "large",
+            "unit_label": "tray",
+            "unit_price": "225.00",
+            "is_active": True,
+        })
+        self.assertFalse(f_dup.is_valid())
+        self.assertIn("name", f_dup.errors)
+
+        # 4. Non-egg product duplicate name -> blocked!
+        f_ch1 = ProductForm(data={
+            "name": "Live Chicken",
+            "product_type": "chicken",
+            "unit_label": "head",
+            "unit_price": "180.00",
+            "is_active": True,
+        })
+        self.assertTrue(f_ch1.is_valid(), f_ch1.errors)
+        f_ch1.save()
+
+        f_ch2 = ProductForm(data={
+            "name": "live chicken",
+            "product_type": "chicken",
+            "unit_label": "kg",
+            "unit_price": "195.00",
+            "is_active": True,
+        })
+        self.assertFalse(f_ch2.is_valid())
+        self.assertIn("name", f_ch2.errors)
+
+    def test_admin_can_manage_flock_and_feed_categories(self):
+        from feeding.models import FeedCategory
+        from flocks.models import FlockCategory
+
+        # Default categories exist
+        self.assertTrue(FlockCategory.objects.filter(name="Layer").exists())
+        self.assertTrue(FeedCategory.objects.filter(name="Layer Mash").exists())
+
+        # Staff is blocked (403)
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("flocks:category_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("feeding:category_list")).status_code, 403)
+
+        # Admin creates, edits, and deletes a FlockCategory and FeedCategory
+        self.client.force_login(self.admin)
+        self.assertEqual(
+            self.client.post(
+                reverse("flocks:category_create"),
+                {"name": "Heritage Layer", "description": "Custom flock category"},
+            ).status_code,
+            302,
+        )
+        fc = FlockCategory.objects.get(name="Heritage Layer")
+        self.assertEqual(
+            self.client.post(
+                reverse("flocks:category_delete", args=[fc.pk]),
+            ).status_code,
+            302,
+        )
+        self.assertFalse(FlockCategory.objects.filter(pk=fc.pk).exists())
+
+        self.assertEqual(
+            self.client.post(
+                reverse("feeding:category_create"),
+                {"name": "Organic Crumble", "description": "Custom feed category"},
+            ).status_code,
+            302,
+        )
+        fdc = FeedCategory.objects.get(name="Organic Crumble")
+        self.assertEqual(
+            self.client.post(
+                reverse("feeding:category_delete", args=[fdc.pk]),
+            ).status_code,
+            302,
+        )
+        self.assertFalse(FeedCategory.objects.filter(pk=fdc.pk).exists())

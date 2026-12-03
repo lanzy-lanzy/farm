@@ -418,14 +418,18 @@ def sync_product_to_inventory(product, user=None):
     unit = _unit_for_label(product.unit_label)
 
     item = InventoryItem.objects.filter(product=product).first()
+    inv_name = product.display_name()
     if item is None:
         # Compute sensible initial quantity for newly synced products
         initial_qty = Decimal("0")
         if product.product_type == "eggs":
             egg_item = InventoryItem.objects.filter(source_module="eggs", is_active=True).first()
             if egg_item and egg_item.quantity > 0:
-                if "tray" in (product.unit_label or "").lower():
+                label = (product.unit_label or "").lower()
+                if "tray" in label:
                     initial_qty = (egg_item.quantity // Decimal("30"))
+                elif "dozen" in label:
+                    initial_qty = (egg_item.quantity // Decimal("12"))
                 else:
                     initial_qty = egg_item.quantity
         elif product.product_type == "chicken":
@@ -439,7 +443,7 @@ def sync_product_to_inventory(product, user=None):
 
         item = InventoryItem.objects.create(
             category=category,
-            name=product.name,
+            name=inv_name,
             description=f"Catalog product ({product.get_product_type_display()})",
             quantity=Decimal("0"),
             unit=unit,
@@ -455,15 +459,15 @@ def sync_product_to_inventory(product, user=None):
                 item,
                 "in",
                 initial_qty,
-                reference=f"Product Sync #{product.pk} ({product.name})",
+                reference=f"Product Sync #{product.pk} ({inv_name})",
                 user=user or product.created_by,
                 notes="Initial stock synced from farm records",
             )
         return item
 
     changed_fields = []
-    if item.name != product.name:
-        item.name = product.name
+    if item.name != inv_name:
+        item.name = inv_name
         changed_fields.append("name")
     if item.cost_per_unit != product.unit_price:
         item.cost_per_unit = product.unit_price

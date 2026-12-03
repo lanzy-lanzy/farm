@@ -3,6 +3,20 @@ from django.db import models
 from django.utils import timezone
 
 
+class FlockCategory(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Flock Category"
+        verbose_name_plural = "Flock Categories"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class FlockBatch(models.Model):
     STATUS_CHOICES = [
         ("active", "Active"),
@@ -19,6 +33,13 @@ class FlockBatch(models.Model):
     ]
 
     batch_number = models.CharField(max_length=50, unique=True)
+    category = models.ForeignKey(
+        FlockCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="flocks",
+    )
     breed = models.CharField(max_length=100)
     quantity = models.PositiveIntegerField()
     current_quantity = models.PositiveIntegerField(blank=True, null=True)
