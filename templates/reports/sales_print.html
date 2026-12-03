@@ -13,12 +13,12 @@
                 <td>{{ r.product_name|default:"-" }}</td>
                 <td>{{ r.buyer.name|default:"-" }}</td>
                 <td class="num">{{ r.quantity }}</td>
-                <td class="num">₱{{ r.total_amount|floatformat:2 }}</td>
+                <td class="num">₱{{ r.total_amount|floatformat:"2g" }}</td>
             </tr>
             {% endfor %}
         </tbody>
         <tfoot>
-            <tr><td colspan="4">Total</td><td class="num">₱{{ total_sales|floatformat:2 }}</td></tr>
+            <tr><td colspan="4">Total</td><td class="num">₱{{ total_sales|floatformat:"2g" }}</td></tr>
         </tfoot>
     </table>
     {% else %}

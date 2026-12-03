@@ -83,7 +83,7 @@
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <a href="{% url 'sales:sales_list' %}" class="dashboard-card-link block bg-gradient-to-br from-emerald-600 to-green-800 rounded-2xl shadow-lg shadow-green-900/20 p-6 no-underline hover:shadow-xl transition-shadow">
             <p class="text-emerald-100 text-sm font-medium">Receivables (unpaid sales)</p>
-            <p class="text-3xl font-bold text-white mt-1">₱{{ receivables|floatformat:2 }}</p>
+            <p class="text-3xl font-bold text-white mt-1">₱{{ receivables|floatformat:"2g" }}</p>
             <p class="text-emerald-200/80 text-xs mt-2">Sum of amounts still owed across pending and partial sales</p>
         </a>
         <a href="{% url 'sales:order_request_queue' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 no-underline hover:border-green-300 dark:hover:border-green-700 transition-colors">
@@ -103,15 +103,15 @@
         <a href="{% url 'sales:sales_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Sales Summary</h3>
             <div class="space-y-2">
-                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_sales|floatformat:2 }}</span></div>
-                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_sales|floatformat:2 }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_sales|floatformat:"2g" }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_sales|floatformat:"2g" }}</span></div>
             </div>
         </a>
         <a href="{% url 'expenses:expense_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
             <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Expenses Summary</h3>
             <div class="space-y-2">
-                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_expenses|floatformat:2 }}</span></div>
-                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_expenses|floatformat:2 }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_expenses|floatformat:"2g" }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_expenses|floatformat:"2g" }}</span></div>
             </div>
         </a>
     </div>

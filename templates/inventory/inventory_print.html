@@ -4,7 +4,7 @@
         <div class="card"><div class="label">Total Items</div><div class="value">{{ stat_total }}</div></div>
         <div class="card"><div class="label">Low Stock</div><div class="value warn">{{ stat_low_stock }}</div></div>
         <div class="card"><div class="label">Expired</div><div class="value neg">{{ stat_expired }}</div></div>
-        <div class="card"><div class="label">Total Value</div><div class="value pos">&#8369;{{ stat_total_value|floatformat:2 }}</div></div>
+        <div class="card"><div class="label">Total Value</div><div class="value pos">&#8369;{{ stat_total_value|floatformat:"2g" }}</div></div>
     </div>
 
     {% if items %}
@@ -25,7 +25,7 @@
                 <td>{{ item.name }}</td>
                 <td>{{ item.category.name|default:"-" }}</td>
                 <td class="num">{{ item.quantity }} {{ item.unit.abbreviation }}</td>
-                <td class="num">&#8369;{{ item.cost_per_unit|floatformat:2 }}</td>
+                <td class="num">&#8369;{{ item.cost_per_unit|floatformat:"2g" }}</td>
                 <td>{{ item.expiration_date|date:"Y-m-d"|default:"N/A" }}</td>
                 <td>
                     {% if item.is_expired %}<span class="status neg">Expired</span>
@@ -38,7 +38,7 @@
         <tfoot>
             <tr>
                 <td colspan="3">Total value on hand &mdash; {{ stat_total }} item{{ stat_total|pluralize }}</td>
-                <td class="num" colspan="3">&#8369;{{ stat_total_value|floatformat:2 }}</td>
+                <td class="num" colspan="3">&#8369;{{ stat_total_value|floatformat:"2g" }}</td>
             </tr>
         </tfoot>
     </table>

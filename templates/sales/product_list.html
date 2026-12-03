@@ -47,7 +47,7 @@
                         </td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ product.get_product_type_display }}</td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ product.unit_label }}</td>
-                        <td class="px-5 py-4 font-medium text-gray-800 dark:text-white">₱{{ product.unit_price|floatformat:2 }}</td>
+                        <td class="px-5 py-4 font-medium text-gray-800 dark:text-white">₱{{ product.unit_price|floatformat:"2g" }}</td>
                         <td class="px-5 py-4">
                             {% if product.is_active %}
                             <span class="pill pill-approved">Active</span>

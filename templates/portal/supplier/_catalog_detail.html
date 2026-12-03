@@ -8,7 +8,7 @@
     </div>
     <div>
         <dt class="text-xs font-semibold uppercase tracking-wider text-gray-400">Price</dt>
-        <dd class="text-sm font-bold text-gray-800 mt-1">{% if item.unit_price %}₱{{ item.unit_price|floatformat:2 }}{% else %}Price on request{% endif %}</dd>
+        <dd class="text-sm font-bold text-gray-800 mt-1">{% if item.unit_price %}₱{{ item.unit_price|floatformat:"2g" }}{% else %}Price on request{% endif %}</dd>
     </div>
     <div>
         <dt class="text-xs font-semibold uppercase tracking-wider text-gray-400">Unit</dt>

@@ -40,7 +40,8 @@
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Date Acquired</label>
-            <input type="date" name="date_acquired" value="{{ form.date_acquired.value|date:'Y-m-d'|default:'' }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+            <input type="date" name="date_acquired" max="{{ today_iso }}" value="{{ form.date_acquired.value|date:'Y-m-d'|default:form.date_acquired.value|default:'' }}" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+            {% if form.date_acquired.errors %}<p class="text-red-500 text-xs mt-1">{{ form.date_acquired.errors.0 }}</p>{% endif %}
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Growing Stage</label>

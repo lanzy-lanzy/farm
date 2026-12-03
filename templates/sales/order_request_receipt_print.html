@@ -50,14 +50,14 @@
             <td><strong>{{ order.product_name }}</strong></td>
             <td>{{ order.get_product_type_display }}</td>
             <td class="num">{{ order.quantity }}</td>
-            <td class="num">₱{{ unit_price|floatformat:2 }}</td>
-            <td class="num">₱{{ total_amount|floatformat:2 }}</td>
+            <td class="num">₱{{ unit_price|floatformat:"2g" }}</td>
+            <td class="num">₱{{ total_amount|floatformat:"2g" }}</td>
         </tr>
     </tbody>
     <tfoot>
         <tr>
             <td colspan="4">Total Amount</td>
-            <td class="num">₱{{ total_amount|floatformat:2 }}</td>
+            <td class="num">₱{{ total_amount|floatformat:"2g" }}</td>
         </tr>
     </tfoot>
 </table>

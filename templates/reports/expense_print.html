@@ -12,12 +12,12 @@
                 <td>{{ r.expense_date }}</td>
                 <td>{{ r.category|default:"-" }}</td>
                 <td>{{ r.description|default:"-" }}</td>
-                <td class="num">₱{{ r.amount|floatformat:2 }}</td>
+                <td class="num">₱{{ r.amount|floatformat:"2g" }}</td>
             </tr>
             {% endfor %}
         </tbody>
         <tfoot>
-            <tr><td colspan="3">Total</td><td class="num">₱{{ total_expenses|floatformat:2 }}</td></tr>
+            <tr><td colspan="3">Total</td><td class="num">₱{{ total_expenses|floatformat:"2g" }}</td></tr>
         </tfoot>
     </table>
     {% else %}

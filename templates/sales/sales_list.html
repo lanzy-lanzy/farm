@@ -52,7 +52,7 @@
                             <td class="px-5 py-4 text-gray-800 dark:text-white">{{ record.date_sold }}</td>
                             <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.product_name }}</td>
                             <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.quantity }}</td>
-                            <td class="px-5 py-4 font-medium text-gray-800 dark:text-white">₱{{ record.total_amount|floatformat:2 }}</td>
+                            <td class="px-5 py-4 font-medium text-gray-800 dark:text-white">₱{{ record.total_amount|floatformat:"2g" }}</td>
                             <td class="px-5 py-4">
                                 {% if record.payment_status == 'paid' %}
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">Paid</span>

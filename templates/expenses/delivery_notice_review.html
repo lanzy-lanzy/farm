@@ -11,12 +11,12 @@
         <dl class="grid grid-cols-2 gap-y-3 text-sm mb-6">
             <dt class="text-gray-500">Description</dt><dd class="font-medium text-gray-800 dark:text-white">{{ notice.description }}</dd>
             <dt class="text-gray-500">Quantity</dt><dd class="text-gray-800 dark:text-white">{{ notice.quantity }}</dd>
-            <dt class="text-gray-500">Catalog item</dt><dd class="text-gray-800 dark:text-white">{% if notice.supply_item %}{{ notice.supply_item.name }}{% if notice.supply_item.unit_price %} @ ₱{{ notice.supply_item.unit_price|floatformat:2 }}{% endif %}{% else %}Ad-hoc{% endif %}</dd>
+            <dt class="text-gray-500">Catalog item</dt><dd class="text-gray-800 dark:text-white">{% if notice.supply_item %}{{ notice.supply_item.name }}{% if notice.supply_item.unit_price %} @ ₱{{ notice.supply_item.unit_price|floatformat:"2g" }}{% endif %}{% else %}Ad-hoc{% endif %}</dd>
             <dt class="text-gray-500">Expected</dt><dd class="text-gray-800 dark:text-white">{{ notice.expected_date }}</dd>
             <dt class="text-gray-500">Payment terms</dt><dd class="text-gray-800 dark:text-white">{{ notice.supplier.get_payment_terms_display }}</dd>
             {% if notice.supplier_note %}<dt class="text-gray-500">Supplier note</dt><dd class="text-gray-800 dark:text-white italic">“{{ notice.supplier_note }}”</dd>{% endif %}
             {% if notice.created_by %}<dt class="text-gray-500">Ordered by</dt><dd class="text-gray-800 dark:text-white">{{ notice.created_by.get_full_name|default:notice.created_by.username }}</dd>{% endif %}
-            {% if notice.expense_record %}<dt class="text-gray-500">Linked expense</dt><dd class="text-gray-800 dark:text-white">₱{{ notice.expense_record.amount|floatformat:2 }} on {{ notice.expense_record.expense_date }}</dd>{% endif %}
+            {% if notice.expense_record %}<dt class="text-gray-500">Linked expense</dt><dd class="text-gray-800 dark:text-white">₱{{ notice.expense_record.amount|floatformat:"2g" }} on {{ notice.expense_record.expense_date }}</dd>{% endif %}
         </dl>
 
         {% if notice.awaits_farm_action %}

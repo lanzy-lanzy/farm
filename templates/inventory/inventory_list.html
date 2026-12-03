@@ -94,7 +94,7 @@
             </span>
             <div class="min-w-0">
                 <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Total Value</p>
-                <p class="text-2xl font-bold text-gray-800 dark:text-white leading-tight truncate">₱{{ stat_total_value|floatformat:2 }}</p>
+                <p class="text-2xl font-bold text-gray-800 dark:text-white leading-tight truncate">₱{{ stat_total_value|floatformat:"2g" }}</p>
             </div>
         </div>
     </div>
@@ -192,7 +192,7 @@
                             <span class="text-gray-500 dark:text-gray-400 text-sm">{{ item.unit.abbreviation }}</span>
                             <p class="text-xs text-gray-400 dark:text-gray-500">reorder at {{ item.reorder_level|floatformat:-2 }}</p>
                         </td>
-                        <td class="px-5 py-4 text-right text-gray-600 dark:text-gray-300 hidden md:table-cell whitespace-nowrap">₱{{ item.cost_per_unit|floatformat:2 }}</td>
+                        <td class="px-5 py-4 text-right text-gray-600 dark:text-gray-300 hidden md:table-cell whitespace-nowrap">₱{{ item.cost_per_unit|floatformat:"2g" }}</td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300 hidden md:table-cell whitespace-nowrap">{{ item.expiration_date|date:"j M Y"|default:"&mdash;" }}</td>
                         <td class="px-5 py-4">
                             {% if item.is_expired %}

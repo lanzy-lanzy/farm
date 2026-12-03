@@ -22,7 +22,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="stat">
             <p class="label">{% if month %}{{ month }} Total{% else %}Total Recorded{% endif %}</p>
-            <p class="value">₱{{ total|floatformat:2 }}</p>
+            <p class="value">₱{{ total|floatformat:"2g" }}</p>
             <p class="meta">{% if month %}For the month you filtered{% else %}Across every recorded delivery{% endif %}</p>
         </div>
         <div class="stat">
@@ -68,7 +68,7 @@
                             {% endif %}
                         </td>
                         <td class="px-5 py-4 text-right whitespace-nowrap">
-                            <span class="text-sm font-bold text-gray-800">₱{{ record.amount|floatformat:2 }}</span>
+                            <span class="text-sm font-bold text-gray-800">₱{{ record.amount|floatformat:"2g" }}</span>
                         </td>
                     </tr>
                     {% empty %}
@@ -85,7 +85,7 @@
         {% if records %}
         <div class="px-5 py-3 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs text-gray-400">
             <span>Amounts are what farm staff recorded on receipt.</span>
-            <span class="font-semibold text-gray-600">Total: ₱{{ total|floatformat:2 }}</span>
+            <span class="font-semibold text-gray-600">Total: ₱{{ total|floatformat:"2g" }}</span>
         </div>
         {% endif %}
     </div>

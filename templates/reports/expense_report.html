@@ -16,7 +16,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
             <p class="text-sm text-gray-500 dark:text-gray-400">Total Expenses</p>
-            <p class="text-2xl font-bold text-red-600 dark:text-red-400">₱{{ total_expenses|floatformat:2 }}</p>
+            <p class="text-2xl font-bold text-red-600 dark:text-red-400">₱{{ total_expenses|floatformat:"2g" }}</p>
         </div>
     </div>
 
@@ -40,7 +40,7 @@
                         <td class="px-5 py-4 text-gray-800 dark:text-white">{{ record.expense_date }}</td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.category|default:"-" }}</td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.description|truncatewords:10|default:"-" }}</td>
-                        <td class="px-5 py-4 text-right font-medium text-red-600 dark:text-red-400">₱{{ record.amount|floatformat:2 }}</td>
+                        <td class="px-5 py-4 text-right font-medium text-red-600 dark:text-red-400">₱{{ record.amount|floatformat:"2g" }}</td>
                     </tr>
                     {% empty %}
                     <tr>

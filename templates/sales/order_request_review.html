@@ -19,11 +19,11 @@
             <dt class="text-gray-500">Contact</dt><dd class="text-gray-800 dark:text-white">{{ order.buyer.phone|default:"-" }}</dd>
             <dt class="text-gray-500">Product</dt><dd class="text-gray-800 dark:text-white">{{ order.product_name }} ({{ order.get_product_type_display }})</dd>
             <dt class="text-gray-500">Quantity</dt><dd class="text-gray-800 dark:text-white">{{ order.quantity }}</dd>
-            <dt class="text-gray-500">Unit price</dt><dd class="text-gray-800 dark:text-white">{% if order.effective_unit_price %}₱{{ order.effective_unit_price|floatformat:2 }}{% else %}Not specified{% endif %}</dd>
+            <dt class="text-gray-500">Unit price</dt><dd class="text-gray-800 dark:text-white">{% if order.effective_unit_price %}₱{{ order.effective_unit_price|floatformat:"2g" }}{% else %}Not specified{% endif %}</dd>
             <dt class="text-gray-500">Needed by</dt><dd class="text-gray-800 dark:text-white">{{ order.requested_date|default:"—" }}</dd>
-            {% if order.estimated_total %}<dt class="text-gray-500">Estimated total</dt><dd class="font-semibold text-gray-800 dark:text-white">₱{{ order.estimated_total|floatformat:2 }}</dd>{% endif %}
+            {% if order.estimated_total %}<dt class="text-gray-500">Estimated total</dt><dd class="font-semibold text-gray-800 dark:text-white">₱{{ order.estimated_total|floatformat:"2g" }}</dd>{% endif %}
             {% if order.staff_note %}<dt class="text-gray-500">Note to buyer</dt><dd class="text-gray-800 dark:text-white">{{ order.staff_note }}</dd>{% endif %}
-            {% if order.sales_record %}<dt class="text-gray-500">Linked sale</dt><dd class="text-gray-800 dark:text-white">₱{{ order.sales_record.total_amount|floatformat:2 }} on {{ order.sales_record.date_sold }} ({{ order.sales_record.get_payment_status_display }})</dd>{% endif %}
+            {% if order.sales_record %}<dt class="text-gray-500">Linked sale</dt><dd class="text-gray-800 dark:text-white">₱{{ order.sales_record.total_amount|floatformat:"2g" }} on {{ order.sales_record.date_sold }} ({{ order.sales_record.get_payment_status_display }})</dd>{% endif %}
         </dl>
 
         {% if order.can_approve %}

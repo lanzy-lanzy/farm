@@ -26,7 +26,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="stat">
             <p class="label">Outstanding Balance</p>
-            <p class="value" {% if outstanding > 0 %}style="color:#b45309"{% endif %}>₱{{ outstanding|floatformat:2 }}</p>
+            <p class="value" {% if outstanding > 0 %}style="color:#b45309"{% endif %}>₱{{ outstanding|floatformat:"2g" }}</p>
             <p class="meta">{% if outstanding > 0 %}Settled with the farm on delivery{% else %}Nothing outstanding{% endif %}</p>
         </div>
         <div class="stat">
@@ -63,8 +63,8 @@
                     {{ order.request_number }} &middot; {{ order.product_name }}
                 </button>
                 <p class="text-xs text-gray-500 mt-1">
-                    {{ order.quantity }} &times; ₱{{ order.quoted_unit_price|floatformat:2 }}
-                    = <strong>₱{{ order.estimated_total|floatformat:2 }}</strong>
+                    {{ order.quantity }} &times; ₱{{ order.quoted_unit_price|floatformat:"2g" }}
+                    = <strong>₱{{ order.estimated_total|floatformat:"2g" }}</strong>
                    {% if order.requested_date %} &middot;{% if order.requested_date %} wanted {{ order.requested_date|default:"—" }}{% endif %}{% endif %}
                     {% if order.is_stale %}<span class="pill pill-stale">Quote expired</span>{% endif %}
                 </p>
@@ -137,7 +137,7 @@
                     <p class="text-xs text-gray-500">{{ sale.date_sold }}{% if sale.quantity %} &middot; {{ sale.quantity }}{% endif %}</p>
                 </div>
                 <div class="text-left sm:text-right shrink-0">
-                    <p class="text-sm font-bold text-gray-800">₱{{ sale.total_amount|floatformat:2 }}</p>
+                    <p class="text-sm font-bold text-gray-800">₱{{ sale.total_amount|floatformat:"2g" }}</p>
                     <span class="pill {% if sale.payment_status == 'paid' %}pill-accepted{% elif sale.payment_status == 'pending' %}pill-under_review{% else %}pill-quoted{% endif %}">{{ sale.get_payment_status_display }}</span>
                 </div>
             </div>

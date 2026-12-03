@@ -6,11 +6,11 @@
             <tr><th>Metric</th><th class="num">Amount</th></tr>
         </thead>
         <tbody>
-            <tr><td>Total Sales</td><td class="num">₱{{ total_sales|floatformat:2 }}</td></tr>
-            <tr><td>Total Expenses</td><td class="num">₱{{ total_expenses|floatformat:2 }}</td></tr>
+            <tr><td>Total Sales</td><td class="num">₱{{ total_sales|floatformat:"2g" }}</td></tr>
+            <tr><td>Total Expenses</td><td class="num">₱{{ total_expenses|floatformat:"2g" }}</td></tr>
         </tbody>
         <tfoot>
-            <tr><td>Net {% if profit_loss >= 0 %}Profit{% else %}Loss{% endif %}</td><td class="num">₱{{ profit_loss|floatformat:2 }}</td></tr>
+            <tr><td>Net {% if profit_loss >= 0 %}Profit{% else %}Loss{% endif %}</td><td class="num">₱{{ profit_loss|floatformat:"2g" }}</td></tr>
         </tfoot>
     </table>
 

@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.db.models import Count
 from django.urls import reverse
+from django.utils import timezone
 from accounts.access import admin_or_owner_required, internal_only
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -48,7 +49,15 @@ def flock_create(request):
     else:
         form = FlockBatchForm()
     template = "flocks/_form.html" if is_htmx(request) else "flocks/flock_form.html"
-    return render(request, template, {"form": form, "categories": FlockCategory.objects.all()})
+    return render(
+        request,
+        template,
+        {
+            "form": form,
+            "categories": FlockCategory.objects.all(),
+            "today_iso": timezone.localdate().isoformat(),
+        },
+    )
 
 
 @internal_only
@@ -68,7 +77,16 @@ def flock_update(request, pk):
     else:
         form = FlockBatchForm(instance=flock)
     template = "flocks/_form.html" if is_htmx(request) else "flocks/flock_form.html"
-    return render(request, template, {"form": form, "flock": flock, "categories": FlockCategory.objects.all()})
+    return render(
+        request,
+        template,
+        {
+            "form": form,
+            "flock": flock,
+            "categories": FlockCategory.objects.all(),
+            "today_iso": timezone.localdate().isoformat(),
+        },
+    )
 
 
 @internal_only

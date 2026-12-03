@@ -11,12 +11,12 @@
         <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             <div><span class="text-gray-500 dark:text-gray-400">Buyer:</span> <span class="font-semibold text-gray-800 dark:text-white">{{ order.buyer.name }}</span> <span class="pill pill-{{ order.source }}">{{ order.get_source_display }}</span></div>
             <div><span class="text-gray-500 dark:text-gray-400">Product:</span> <span class="font-medium text-gray-800 dark:text-white">{{ order.product_name }}</span> × {{ order.quantity }}</div>
-            <div><span class="text-gray-500 dark:text-gray-400">Accepted price:</span> <span class="font-semibold text-gray-800 dark:text-white">₱{{ order.effective_unit_price|floatformat:2 }}</span> / unit</div>
+            <div><span class="text-gray-500 dark:text-gray-400">Accepted price:</span> <span class="font-semibold text-gray-800 dark:text-white">₱{{ order.effective_unit_price|floatformat:"2g" }}</span> / unit</div>
         </div>
         {% if credit_limit %}
         <div class="mt-4 flex flex-wrap items-center gap-2 text-sm bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/60 rounded-xl px-4 py-3 text-emerald-800 dark:text-emerald-200">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-            <span>Credit limit ₱{{ credit_limit|floatformat:2 }} — currently unpaid ₱{{ outstanding|floatformat:2 }}. Unpaid sales beyond the limit are blocked for staff.</span>
+            <span>Credit limit ₱{{ credit_limit|floatformat:"2g" }} — currently unpaid ₱{{ outstanding|floatformat:"2g" }}. Unpaid sales beyond the limit are blocked for staff.</span>
         </div>
         {% endif %}
         {% if not elevated %}

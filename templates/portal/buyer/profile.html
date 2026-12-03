@@ -58,7 +58,7 @@
                 </div>
                 <div class="stat">
                     <p class="label">Outstanding Balance</p>
-                    <p class="value" {% if buyer.outstanding_balance > 0 %}style="color:#b45309"{% endif %}>₱{{ buyer.outstanding_balance|floatformat:2 }}</p>
+                    <p class="value" {% if buyer.outstanding_balance > 0 %}style="color:#b45309"{% endif %}>₱{{ buyer.outstanding_balance|floatformat:"2g" }}</p>
                     <p class="meta">Across {{ buyer.sales_records.count }} recorded sales</p>
                 </div>
                 <div class="stat">

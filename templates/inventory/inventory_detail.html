@@ -17,7 +17,7 @@
             <div><dt class="font-medium">On hand</dt><dd>{{ item.quantity }} {{ item.unit.abbreviation }}</dd></div>
             <div><dt class="font-medium">Category</dt><dd>{{ item.category }}</dd></div>
             <div><dt class="font-medium">Reorder level</dt><dd>{{ item.reorder_level }} {{ item.unit.abbreviation }}</dd></div>
-            <div><dt class="font-medium">Cost per unit</dt><dd>₱{{ item.cost_per_unit|floatformat:2 }}</dd></div>
+            <div><dt class="font-medium">Cost per unit</dt><dd>₱{{ item.cost_per_unit|floatformat:"2g" }}</dd></div>
             <div><dt class="font-medium">Supplier</dt><dd>{{ item.supplier.name|default:"—" }}</dd></div>
             <div><dt class="font-medium">Date purchased</dt><dd>{{ item.date_purchased|date:"M j, Y"|default:"—" }}</dd></div>
             <div><dt class="font-medium">Expiration date</dt><dd>{{ item.expiration_date|date:"M j, Y"|default:"—" }}</dd></div>

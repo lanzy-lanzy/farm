@@ -42,7 +42,7 @@
         </div>
         <div class="stat">
             <p class="label">Purchases This Month</p>
-            <p class="value">₱{{ month_total|floatformat:2 }}</p>
+            <p class="value">₱{{ month_total|floatformat:"2g" }}</p>
             <p class="meta"><a href="{% url 'portal:supplier_history' %}" class="hover:underline" style="color: var(--brand);">Full history &rarr;</a></p>
         </div>
     </div>
@@ -126,7 +126,7 @@
                     <p class="text-xs text-gray-500">{{ item.category|default:"Uncategorised" }}{% if item.unit %} &middot; per {{ item.unit.name }}{% endif %}</p>
                 </div>
                 <div class="text-right shrink-0">
-                    <p class="text-sm font-bold text-gray-800">{% if item.unit_price is not None %}₱{{ item.unit_price|floatformat:2 }}{% else %}&mdash;{% endif %}</p>
+                    <p class="text-sm font-bold text-gray-800">{% if item.unit_price is not None %}₱{{ item.unit_price|floatformat:"2g" }}{% else %}&mdash;{% endif %}</p>
                     <span class="pill {% if item.availability == 'in_stock' %}pill-accepted{% elif item.availability == 'made_to_order' %}pill-under_review{% else %}pill-quoted{% endif %}">{{ item.get_availability_display }}</span>
                 </div>
             </div>

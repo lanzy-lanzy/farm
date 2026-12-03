@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 
 from .models import FlockBatch, FlockCategory
 
@@ -52,3 +53,10 @@ class FlockBatchForm(forms.ModelForm):
         if current and all(c[0] != current for c in choices):
             choices.append((current, current))
         self.fields["breed"].choices = choices
+        self.fields["date_acquired"].widget.attrs["max"] = timezone.localdate().isoformat()
+
+    def clean_date_acquired(self):
+        acquired = self.cleaned_data.get("date_acquired")
+        if acquired and acquired > timezone.localdate():
+            raise forms.ValidationError("Date acquired cannot be in the future. Choose today or a past date.")
+        return acquired
