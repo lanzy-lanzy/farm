@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.urls import reverse
 from accounts.access import admin_or_owner_required, internal_only
 from django.shortcuts import get_object_or_404, redirect, render
@@ -24,10 +24,29 @@ def feeding_list(request):
     return render(request, "feeding/feeding_list.html", {"records": records})
 
 
+def _feed_items_qs():
+    qs = (
+        InventoryItem.objects.filter(
+            Q(category__name__icontains="feed") | Q(source_module="feeding"),
+            is_active=True,
+        )
+        .select_related("unit")
+        .order_by("name")
+    )
+    if qs.exists():
+        return qs
+    return (
+        InventoryItem.objects.filter(is_active=True)
+        .exclude(source_module__in=["flocks", "eggs", "products"])
+        .select_related("unit")
+        .order_by("name")
+    )
+
+
 @internal_only
 def feeding_create(request):
     flocks = FlockBatch.objects.filter(status="active")
-    feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True).select_related("unit")
+    feed_items = _feed_items_qs()
     feed_categories = FeedCategory.objects.all()
     units = Unit.objects.all()
     if request.method == "POST":
@@ -65,7 +84,7 @@ def feeding_create(request):
 def feeding_update(request, pk):
     record = get_object_or_404(FeedingRecord, pk=pk)
     flocks = FlockBatch.objects.filter(status="active")
-    feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True).select_related("unit")
+    feed_items = _feed_items_qs()
     feed_categories = FeedCategory.objects.all()
     units = Unit.objects.all()
     if request.method == "POST":

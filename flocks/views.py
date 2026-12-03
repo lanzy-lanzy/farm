@@ -18,11 +18,19 @@ def is_htmx(request):
 
 
 def _feed_items_qs():
-    return (
+    qs = (
         InventoryItem.objects.filter(
             Q(category__name__icontains="feed") | Q(source_module="feeding"),
             is_active=True,
         )
+        .select_related("unit")
+        .order_by("name")
+    )
+    if qs.exists():
+        return qs
+    return (
+        InventoryItem.objects.filter(is_active=True)
+        .exclude(source_module__in=["flocks", "eggs", "products"])
         .select_related("unit")
         .order_by("name")
     )

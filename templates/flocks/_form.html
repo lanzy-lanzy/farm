@@ -34,6 +34,9 @@
                 <option value="{{ item.pk }}" {% if form.feed_item.value|stringformat:'s' == item.pk|stringformat:'s' %}selected{% endif %}>{{ item.name }} ({{ item.quantity }} {{ item.unit.abbreviation }})</option>
                 {% endfor %}
             </select>
+            {% if not feed_items %}
+            <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">No feed items in inventory yet. <a href="{% url 'inventory:inventory_create' %}" class="underline font-semibold">Add a feed item in Inventory</a> first.</p>
+            {% endif %}
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Quantity</label>
