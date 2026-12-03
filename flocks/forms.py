@@ -26,6 +26,7 @@ class FlockBatchForm(forms.ModelForm):
             "batch_number",
             "category",
             "breed",
+            "feed_item",
             "quantity",
             "age_days",
             "source",
@@ -37,6 +38,7 @@ class FlockBatchForm(forms.ModelForm):
         widgets = {
             "batch_number": forms.TextInput(attrs={"class": "form-input"}),
             "category": forms.Select(attrs={"class": "form-input"}),
+            "feed_item": forms.Select(attrs={"class": "form-input"}),
             "quantity": forms.NumberInput(attrs={"class": "form-input"}),
             "age_days": forms.NumberInput(attrs={"class": "form-input"}),
             "source": forms.TextInput(attrs={"class": "form-input"}),

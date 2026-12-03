@@ -40,7 +40,12 @@
                             <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">{{ flock.category.name }}</span>
                             {% endif %}
                         </td>
-                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ flock.breed }}</td>
+                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">
+                            <span>{{ flock.breed }}</span>
+                            {% if flock.feed_item %}
+                            <span class="block text-xs text-gray-400 dark:text-gray-500 mt-0.5">Feed: {{ flock.feed_item.name }}</span>
+                            {% endif %}
+                        </td>
                         <td class="px-5 py-4">
                             <div class="flex items-center space-x-2">
                                 <span class="text-gray-800 dark:text-white font-medium">{{ flock.current_quantity }}</span>

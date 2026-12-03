@@ -56,6 +56,14 @@ class FlockBatch(models.Model):
         blank=True,
         related_name="flocks",
     )
+    feed_item = models.ForeignKey(
+        "inventory.InventoryItem",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_flocks",
+        help_text="Primary feed item assigned to this flock batch.",
+    )
     breed = models.CharField(max_length=100)
     quantity = models.PositiveIntegerField()
     current_quantity = models.PositiveIntegerField(blank=True, null=True)

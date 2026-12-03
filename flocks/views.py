@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 from accounts.access import admin_or_owner_required, internal_only
@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.http import HttpResponse
 
+from inventory.models import InventoryItem
 from .forms import FlockBatchForm, FlockCategoryForm
 from .models import FlockBatch, FlockCategory
 from notifications.utils import log_activity
@@ -16,9 +17,20 @@ def is_htmx(request):
     return request.headers.get("HX-Request") == "true"
 
 
+def _feed_items_qs():
+    return (
+        InventoryItem.objects.filter(
+            Q(category__name__icontains="feed") | Q(source_module="feeding"),
+            is_active=True,
+        )
+        .select_related("unit")
+        .order_by("name")
+    )
+
+
 @internal_only
 def flock_list(request):
-    flocks = FlockBatch.objects.select_related("category").all()
+    flocks = FlockBatch.objects.select_related("category", "feed_item").all()
     status_filter = request.GET.get("status", "")
     if status_filter:
         flocks = flocks.filter(status=status_filter)
@@ -55,6 +67,7 @@ def flock_create(request):
         {
             "form": form,
             "categories": FlockCategory.objects.all(),
+            "feed_items": _feed_items_qs(),
             "today_iso": timezone.localdate().isoformat(),
         },
     )
@@ -84,6 +97,7 @@ def flock_update(request, pk):
             "form": form,
             "flock": flock,
             "categories": FlockCategory.objects.all(),
+            "feed_items": _feed_items_qs(),
             "today_iso": timezone.localdate().isoformat(),
         },
     )
