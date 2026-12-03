@@ -16,6 +16,7 @@ urlpatterns = [
     path("products/<int:pk>/edit/", views.product_update, name="product_update"),
     path("products/<int:pk>/toggle/", views.product_toggle, name="product_toggle"),
     path("create/", views.sales_create, name="sales_create"),
+    path("bulk-delete/", views.sales_bulk_delete, name="sales_bulk_delete"),
     path("<int:pk>/", views.sales_detail, name="sales_detail"),
     path("<int:pk>/edit/", views.sales_update, name="sales_update"),
     path("<int:pk>/delete/", views.sales_delete, name="sales_delete"),

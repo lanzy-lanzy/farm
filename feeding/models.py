@@ -29,16 +29,7 @@ class FeedingRecord(models.Model):
         return f"{self.flock.batch_number} - {self.feed_item.name} ({self.feeding_date})"
 
     def save(self, *args, **kwargs):
-        from inventory.models import InventoryTransaction
-
         super().save(*args, **kwargs)
-        if not InventoryTransaction.objects.filter(
-            reference=f"Feeding Record #{self.pk}"
-        ).exists():
-            InventoryTransaction.objects.create(
-                item=self.feed_item,
-                transaction_type="out",
-                quantity=self.quantity_used,
-                reference=f"Feeding Record #{self.pk}",
-                created_by=self.recorded_by,
-            )
+        from inventory.services import sync_feeding_to_inventory
+
+        sync_feeding_to_inventory(self)

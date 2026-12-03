@@ -18,7 +18,7 @@ from reports.views import _farm_context
 
 from .forms import InventoryCategoryForm, InventoryItemForm, InventoryTransactionForm, UnitForm
 from .models import InventoryCategory, InventoryItem, Unit, stock_status_filters
-from .services import adjust_stock
+from .services import adjust_stock, sync_all_inventory
 
 
 # Rows per page on the on-screen list; the print/PDF view never paginates.
@@ -27,13 +27,27 @@ INVENTORY_PAGE_SIZE = 20
 # Maps the ?status= value to a human label for the print subtitle.
 STATUS_LABELS = {"in_stock": "In Stock", "low_stock": "Low Stock", "expired": "Expired"}
 
+SOURCE_TABS = [
+    ("", "All Stock"),
+    ("flocks", "Flocks"),
+    ("feeding", "Feeds"),
+    ("eggs", "Eggs"),
+    ("medicine", "Medicine"),
+    ("products", "Products"),
+    ("manual", "Supplies & Other"),
+]
+VALID_SOURCES = {code for code, _ in SOURCE_TABS if code}
+
 
 def _inventory_scope(request):
-    """Apply search and category before the status cards narrow the list."""
+    """Apply search, source module, and category before the status cards narrow the list."""
     items = InventoryItem.objects.filter(is_active=True).select_related(
-        "category", "unit", "supplier"
-    ).order_by("category", "name", "pk")
+        "category", "unit", "supplier", "flock", "product"
+    ).order_by("source_module", "category", "name", "pk")
     search = request.GET.get("search", "").strip()
+    source = request.GET.get("source", "").strip().lower()
+    if source not in VALID_SOURCES:
+        source = ""
     category = request.GET.get("category", "")
     if not (category.isascii() and category.isdecimal()
             and len(category) <= 19 and 0 < int(category) <= 2**63 - 1):
@@ -44,13 +58,18 @@ def _inventory_scope(request):
 
     if search:
         items = items.filter(name__icontains=search)
+    if source == "manual":
+        items = items.filter(source_module__in=["manual", "delivery"])
+    elif source:
+        items = items.filter(source_module=source)
     if category:
         items = items.filter(category_id=category)
     params = {
         "search": search,
+        "source": source,
         "category": category,
         "status": status,
-        "has_filters": bool(search or category or status),
+        "has_filters": bool(search or source or category or status),
     }
     return items, params
 
@@ -72,14 +91,30 @@ def inventory_list(request):
     paginator = Paginator(items, INVENTORY_PAGE_SIZE)
     page_obj = paginator.get_page(request.GET.get("page"))
     categories = InventoryCategory.objects.all()
+
+    active_all = InventoryItem.objects.filter(is_active=True)
+    raw_counts = dict(
+        active_all.values_list("source_module").annotate(c=Count("pk"))
+    )
+    source_tabs = []
+    for code, label in SOURCE_TABS:
+        if code == "":
+            cnt = active_all.count()
+        elif code == "manual":
+            cnt = raw_counts.get("manual", 0) + raw_counts.get("delivery", 0)
+        else:
+            cnt = raw_counts.get(code, 0)
+        source_tabs.append({"code": code, "label": label, "count": cnt})
+
     # Query string without the page number, so pagination and print keep filters.
-    filters = {k: params[k] for k in ("search", "category") if params[k]}
+    filters = {k: params[k] for k in ("search", "source", "category") if params[k]}
     query = urlencode({**filters, "status": params["status"]} if params["status"] else filters)
     context = {
         "items": page_obj,
         "paginator": paginator,
         "page_obj": page_obj,
         "categories": categories,
+        "source_tabs": source_tabs,
         "query": query,
         "low_stock_query": urlencode({**filters, "status": "low_stock"}),
         "expired_query": urlencode({**filters, "status": "expired"}),
@@ -88,6 +123,26 @@ def inventory_list(request):
         **_inventory_stats(scope),
     }
     return render(request, "inventory/inventory_list.html", context)
+
+
+@admin_or_owner_required
+def inventory_sync(request):
+    if request.method == "POST":
+        summary = sync_all_inventory(user=request.user)
+        log_activity(
+            request.user,
+            "update",
+            "InventoryItem",
+            0,
+            "Full Inventory Sync",
+            f"Synced {summary['flocks']} flocks, {summary['eggs']} egg records, {summary['products']} products",
+        )
+        messages.success(
+            request,
+            f"Inventory synchronized: {summary['flocks']} flock(s), "
+            f"{summary['products']} product(s), and farm operations are up to date.",
+        )
+    return redirect("inventory:inventory_list")
 
 
 @admin_or_owner_required

@@ -52,16 +52,6 @@ class MedicineRecord(models.Model):
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
-        if self.medicine_item and self.quantity_used > 0:
-            from inventory.models import InventoryTransaction
+        from inventory.services import sync_medicine_to_inventory
 
-            if not InventoryTransaction.objects.filter(
-                reference=f"Medicine Record #{self.pk}"
-            ).exists():
-                InventoryTransaction.objects.create(
-                    item=self.medicine_item,
-                    transaction_type="out",
-                    quantity=self.quantity_used,
-                    reference=f"Medicine Record #{self.pk}",
-                    created_by=self.recorded_by,
-                )
+        sync_medicine_to_inventory(self)

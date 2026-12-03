@@ -31,10 +31,17 @@
     {# ---------- Header ---------- #}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Inventory</h1>
-            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage feeds, medicines, and supplies</p>
+            <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Inventory Management</h1>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Synchronized across Flocks, Feeds, Eggs, Medicine, and Farm Products</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <form method="post" action="{% url 'inventory:inventory_sync' %}" class="no-print inline">
+                {% csrf_token %}
+                <button type="submit" title="Sync flocks, eggs, feeds, medicine, and products into inventory" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-300 dark:border-emerald-700 rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    <span>Sync All</span>
+                </button>
+            </form>
             <a href="{% url 'inventory:category_list' %}" class="no-print px-4 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 dark:text-white">Categories</a>
             <a href="{% url 'inventory:unit_list' %}" class="no-print px-4 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-700 dark:text-white">Units</a>
             <button type="button" onclick="window.print()" title="Print the current page" class="no-print inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 shadow-sm transition-colors cursor-pointer">
@@ -92,8 +99,20 @@
         </div>
     </div>
 
+    {# ---------- Organized Module / Source Tabs ---------- #}
+    <div class="no-print flex flex-wrap gap-2">
+        {% for t in source_tabs %}
+        <a href="?{% if t.code %}source={{ t.code }}{% endif %}{% if search %}&search={{ search|urlencode }}{% endif %}{% if status %}&status={{ status }}{% endif %}"
+           class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition-all {% if source == t.code %}bg-green-700 text-white border-green-700 shadow-sm{% else %}bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:border-emerald-400 dark:hover:border-emerald-600{% endif %}">
+            <span>{{ t.label }}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold {% if source == t.code %}bg-white/20 text-white{% else %}bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300{% endif %}">{{ t.count }}</span>
+        </a>
+        {% endfor %}
+    </div>
+
     {# ---------- Search & filter bar ---------- #}
     <form method="get" action="{% url 'inventory:inventory_list' %}" class="no-print bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-4" role="search" aria-label="Filter inventory items">
+        {% if source %}<input type="hidden" name="source" value="{{ source }}">{% endif %}
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] gap-3 items-end">
             <div>
                 <label for="id_search" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Search</label>
@@ -156,7 +175,12 @@
                     {% for item in items %}
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                         <td class="px-5 py-4">
-                            <a href="{% url 'inventory:inventory_detail' item.pk %}" class="font-medium text-gray-800 dark:text-white hover:text-green-700 dark:hover:text-green-400 hover:underline">{{ item.name }}</a>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <a href="{% url 'inventory:inventory_detail' item.pk %}" class="font-medium text-gray-800 dark:text-white hover:text-green-700 dark:hover:text-green-400 hover:underline">{{ item.name }}</a>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold {% if item.source_module == 'flocks' %}bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300{% elif item.source_module == 'feeding' %}bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-300{% elif item.source_module == 'eggs' %}bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300{% elif item.source_module == 'medicine' %}bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300{% elif item.source_module == 'products' %}bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300{% else %}bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300{% endif %}">
+                                    {{ item.get_source_module_display }}
+                                </span>
+                            </div>
                             <p class="text-xs text-gray-400 dark:text-gray-500 mt-0.5 lg:hidden">{{ item.category.name }}{% if item.supplier %} &middot; {{ item.supplier.name }}{% endif %}</p>
                         </td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300 hidden lg:table-cell">

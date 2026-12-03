@@ -51,6 +51,34 @@ def sales_list(request):
 
 
 @admin_or_owner_required
+def sales_bulk_delete(request):
+    if request.method != "POST":
+        return redirect("sales:sales_list")
+    raw_ids = request.POST.getlist("selected_ids")
+    ids = [int(i) for i in raw_ids if str(i).isdigit()]
+    if not ids:
+        messages.warning(request, "Select at least one sales record to delete.")
+        return redirect("sales:sales_list")
+    with transaction.atomic():
+        qs = SalesRecord.objects.filter(pk__in=ids)
+        count = qs.count()
+        qs.delete()
+    if count:
+        log_activity(
+            request.user,
+            "delete",
+            "SalesRecord",
+            0,
+            f"Bulk deleted {count} sales record(s)",
+            f"Deleted IDs: {ids}",
+        )
+        messages.success(request, f"Deleted {count} sales record{'s' if count != 1 else ''}.")
+    else:
+        messages.info(request, "No matching sales records were found.")
+    return redirect("sales:sales_list")
+
+
+@admin_or_owner_required
 def sales_detail(request, pk):
     record = get_object_or_404(SalesRecord, pk=pk)
     return render(request, "sales/sales_detail.html", {"record": record})

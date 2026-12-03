@@ -27,8 +27,28 @@ class EggProduction(models.Model):
         return f"{self.flock.batch_number} - {self.total_eggs} eggs ({self.production_date})"
 
     def save(self, *args, **kwargs):
+        prev_good = 0
+        if self.pk:
+            prev_good = (
+                EggProduction.objects.filter(pk=self.pk)
+                .values_list("good_eggs", flat=True)
+                .first()
+                or 0
+            )
         self.total_eggs = self.good_eggs + self.cracked_eggs + self.rejected_eggs
         super().save(*args, **kwargs)
+        from inventory.services import sync_egg_production_to_inventory
+
+        sync_egg_production_to_inventory(self, previous_good_eggs=prev_good)
+
+    def delete(self, *args, **kwargs):
+        good_to_reverse = self.good_eggs or 0
+        if good_to_reverse > 0:
+            from inventory.services import sync_egg_production_to_inventory
+
+            self.good_eggs = 0
+            sync_egg_production_to_inventory(self, previous_good_eggs=good_to_reverse)
+        super().delete(*args, **kwargs)
 
     def production_rate(self):
         if self.flock and self.flock.current_quantity:

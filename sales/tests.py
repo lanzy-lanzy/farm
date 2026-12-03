@@ -472,3 +472,49 @@ class ProductCatalogManagementTests(TestCase):
         self.assertEqual(feed.status_code, 200)
         items = feed.json()
         self.assertTrue(all("image_url" in item and item["image_url"] for item in items))
+
+
+class SalesResetAndBulkDeleteTests(TestCase):
+    def setUp(self):
+        self.admin = make_user("bulk_admin", "admin")
+        self.staff = make_user("bulk_staff", "staff")
+
+    def test_no_sales_records_populated_after_migrations(self):
+        self.assertEqual(SalesRecord.objects.count(), 0)
+
+    def test_bulk_delete_sales_records_admin_only(self):
+        today = timezone.localdate()
+        s1 = SalesRecord.objects.create(
+            product_type="eggs", product_name="Eggs A", quantity=Decimal("5"),
+            unit_price=Decimal("200.00"), date_sold=today, payment_status="paid", amount_paid=Decimal("1000.00"),
+        )
+        s2 = SalesRecord.objects.create(
+            product_type="eggs", product_name="Eggs B", quantity=Decimal("3"),
+            unit_price=Decimal("200.00"), date_sold=today, payment_status="paid", amount_paid=Decimal("600.00"),
+        )
+        s3 = SalesRecord.objects.create(
+            product_type="chicken", product_name="Live Chicken", quantity=Decimal("2"),
+            unit_price=Decimal("190.00"), date_sold=today, payment_status="paid", amount_paid=Decimal("380.00"),
+        )
+
+        # Staff cannot bulk delete
+        self.client.force_login(self.staff)
+        forbidden = self.client.post(
+            reverse("sales:sales_bulk_delete"),
+            {"selected_ids": [str(s1.pk), str(s2.pk)]},
+        )
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertEqual(SalesRecord.objects.count(), 3)
+
+        # Admin bulk deletes s1 and s2; s3 remains
+        self.client.force_login(self.admin)
+        resp = self.client.post(
+            reverse("sales:sales_bulk_delete"),
+            {"selected_ids": [str(s1.pk), str(s2.pk)]},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(SalesRecord.objects.filter(pk=s1.pk).exists())
+        self.assertFalse(SalesRecord.objects.filter(pk=s2.pk).exists())
+        self.assertTrue(SalesRecord.objects.filter(pk=s3.pk).exists())
+        self.assertContains(resp, "Deleted 2 sales records.")

@@ -1,14 +1,62 @@
-"""Single entry point for inventory quantity changes made outside the inventory UI.
+"""Single entry point for inventory quantity changes and module synchronization.
 
-Delivery receipts add stock, sales deduct it; both route through adjust_stock so the
-transaction row, the quantity math and the low-stock alert stay in one place.
+Flocks, Feeding, Eggs, Medicine, Farm Products, Delivery Receipts, and Sales all
+route through this module so stock quantities, transaction history, and low-stock
+alerts stay consistent and traceable.
 """
 
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Sum
 
 from notifications.utils import check_and_notify_inventory
 
-from .models import InventoryItem, InventoryTransaction
+from .models import InventoryCategory, InventoryItem, InventoryTransaction, Unit
+
+
+def _get_or_create_category(name, description=""):
+    cat = InventoryCategory.objects.filter(name__iexact=name).first()
+    if cat is not None:
+        return cat
+    return InventoryCategory.objects.create(name=name, description=description)
+
+
+def _get_or_create_unit(name, abbreviation):
+    unit = Unit.objects.filter(name__iexact=name).first()
+    if unit is not None:
+        return unit
+    unit = Unit.objects.filter(abbreviation__iexact=abbreviation).first()
+    if unit is not None:
+        return unit
+    return Unit.objects.create(name=name, abbreviation=abbreviation[:10])
+
+
+def _unit_for_label(label):
+    cleaned = (label or "pc").strip()
+    lower = cleaned.lower()
+    known = {
+        "pc": ("Piece", "pc"),
+        "pcs": ("Piece", "pc"),
+        "piece": ("Piece", "pc"),
+        "pieces": ("Piece", "pc"),
+        "tray": ("Tray", "tray"),
+        "trays": ("Tray", "tray"),
+        "kg": ("Kilogram", "kg"),
+        "kilogram": ("Kilogram", "kg"),
+        "sack": ("Sack", "sack"),
+        "sacks": ("Sack", "sack"),
+        "btl": ("Bottle", "btl"),
+        "bottle": ("Bottle", "btl"),
+        "l": ("Liter", "L"),
+        "liter": ("Liter", "L"),
+        "hd": ("Head", "hd"),
+        "head": ("Head", "hd"),
+    }
+    if lower in known:
+        return _get_or_create_unit(*known[lower])
+    return _get_or_create_unit(cleaned.title()[:50], cleaned[:10])
 
 
 def adjust_stock(item, transaction_type, quantity, reference, user=None, notes=None):
@@ -25,14 +73,20 @@ def adjust_stock(item, transaction_type, quantity, reference, user=None, notes=N
     return txn
 
 
-def mapped_item_for_product(product_type):
-    """The InventoryItem whose stock sales of this product_type draw from, if any."""
+def mapped_item_for_product(product_type, product_name=None):
+    """Find the InventoryItem whose stock sales draw from (product match first, then type)."""
+    if product_name:
+        by_product = InventoryItem.objects.filter(
+            product__name__iexact=product_name, is_active=True
+        ).first()
+        if by_product is not None:
+            return by_product
     return InventoryItem.objects.filter(sales_product_type=product_type, is_active=True).first()
 
 
-def sale_stock_block_reason(product_type, quantity):
+def sale_stock_block_reason(product_type, quantity, product_name=None):
     """A reason the sale would oversell, or None. No mapped item means stock is untracked."""
-    item = mapped_item_for_product(product_type)
+    item = mapped_item_for_product(product_type, product_name=product_name)
     if item is None:
         return None
     if item.quantity < quantity:
@@ -44,8 +98,10 @@ def sale_stock_block_reason(product_type, quantity):
 
 
 def deduct_for_sale(sale, user=None):
-    item = mapped_item_for_product(sale.product_type)
+    item = mapped_item_for_product(sale.product_type, product_name=sale.product_name)
     if item is None:
+        return None
+    if item.quantity < sale.quantity:
         return None
     return adjust_stock(
         item,
@@ -76,3 +132,334 @@ def receive_for_notice(notice, user=None):
         reference=f"Delivery Notice #{notice.pk}",
         user=user,
     )
+
+
+# ---------------------------------------------------------------------------
+# Farm-operation & Product synchronization
+# ---------------------------------------------------------------------------
+
+
+def sync_flock_to_inventory(flock, user=None):
+    """Keep a FlockBatch synchronized with its InventoryItem under 'Flocks'."""
+    category = _get_or_create_category("Flocks", "Live poultry flock batches")
+    unit = _get_or_create_unit("Head", "hd")
+    target_qty = Decimal(str(flock.current_quantity if flock.status == "active" else 0))
+    item_name = f"{flock.batch_number} — {flock.breed}"
+    desc = f"Flock batch {flock.batch_number} ({flock.get_growing_stage_display()}, {flock.get_status_display()})"
+
+    item = InventoryItem.objects.filter(flock=flock).first()
+    if item is None:
+        item = InventoryItem.objects.create(
+            category=category,
+            name=item_name,
+            description=desc,
+            quantity=Decimal("0"),
+            unit=unit,
+            reorder_level=Decimal("20"),
+            source_module="flocks",
+            flock=flock,
+            is_active=True,
+            created_by=user or flock.created_by,
+        )
+        if target_qty > 0:
+            adjust_stock(
+                item,
+                "in",
+                target_qty,
+                reference=f"Flock Batch #{flock.pk} ({flock.batch_number})",
+                user=user or flock.created_by,
+                notes="Initial flock inventory sync",
+            )
+        return item
+
+    changed_fields = []
+    if item.name != item_name:
+        item.name = item_name
+        changed_fields.append("name")
+    if item.description != desc:
+        item.description = desc
+        changed_fields.append("description")
+    if item.category_id != category.pk:
+        item.category = category
+        changed_fields.append("category")
+    if item.source_module != "flocks":
+        item.source_module = "flocks"
+        changed_fields.append("source_module")
+    if changed_fields:
+        item.save(update_fields=[*changed_fields, "updated_at"])
+
+    if item.quantity != target_qty:
+        adjust_stock(
+            item,
+            "adjustment",
+            target_qty,
+            reference=f"Flock Sync #{flock.pk} ({flock.batch_number})",
+            user=user or flock.created_by,
+            notes=f"Synced flock quantity ({flock.get_status_display()})",
+        )
+    return item
+
+
+def get_or_create_egg_inventory_item(user=None):
+    """Return the canonical 'Farm Eggs (Good)' inventory item for egg production."""
+    category = _get_or_create_category("Eggs", "Collected farm egg inventory")
+    unit = _get_or_create_unit("Piece", "pc")
+    item = InventoryItem.objects.filter(source_module="eggs", is_active=True).first()
+    if item is None:
+        item = InventoryItem.objects.filter(category=category, name__iexact="Farm Eggs (Good)").first()
+    if item is None:
+        # Claim sales_product_type='eggs' only if no other item already holds it.
+        eggs_type_taken = InventoryItem.objects.filter(sales_product_type="eggs").exists()
+        item = InventoryItem.objects.create(
+            category=category,
+            name="Farm Eggs (Good)",
+            description="Good eggs collected from daily egg production records",
+            quantity=Decimal("0"),
+            unit=unit,
+            reorder_level=Decimal("100"),
+            source_module="eggs",
+            sales_product_type=None if eggs_type_taken else "eggs",
+            is_active=True,
+            created_by=user,
+        )
+    elif item.source_module != "eggs":
+        item.source_module = "eggs"
+        item.save(update_fields=["source_module", "updated_at"])
+    return item
+
+
+def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, user=None):
+    """Synchronize an EggProduction record's good eggs delta into Inventory."""
+    item = get_or_create_egg_inventory_item(user=user or egg_record.recorded_by)
+    delta = Decimal(str((egg_record.good_eggs or 0) - (previous_good_eggs or 0)))
+    ref = f"Egg Production #{egg_record.pk} ({egg_record.flock.batch_number})"
+    if delta > 0:
+        adjust_stock(
+            item,
+            "in",
+            delta,
+            reference=ref,
+            user=user or egg_record.recorded_by,
+            notes=f"Collected on {egg_record.production_date}",
+        )
+    elif delta < 0:
+        new_qty = max(Decimal("0"), item.quantity + delta)
+        adjust_stock(
+            item,
+            "adjustment",
+            new_qty,
+            reference=ref,
+            user=user or egg_record.recorded_by,
+            notes=f"Adjusted from egg production update ({egg_record.production_date})",
+        )
+    return item
+
+
+def sync_feeding_to_inventory(feeding_record, user=None):
+    """Deduct feed used in a FeedingRecord from Inventory and tag source_module='feeding'."""
+    item = feeding_record.feed_item
+    if item is None:
+        return None
+    if item.source_module == "manual":
+        item.source_module = "feeding"
+        item.save(update_fields=["source_module", "updated_at"])
+    ref = f"Feeding Record #{feeding_record.pk}"
+    if not InventoryTransaction.objects.filter(reference=ref).exists():
+        qty = Decimal(str(feeding_record.quantity_used or 0))
+        if qty > 0:
+            try:
+                adjust_stock(
+                    item,
+                    "out",
+                    qty,
+                    reference=ref,
+                    user=user or feeding_record.recorded_by,
+                    notes=f"Fed to {feeding_record.flock.batch_number} on {feeding_record.feeding_date}",
+                )
+            except ValidationError:
+                # If stock is already lower than quantity_used, clamp to 0 via adjustment
+                adjust_stock(
+                    item,
+                    "adjustment",
+                    Decimal("0"),
+                    reference=ref,
+                    user=user or feeding_record.recorded_by,
+                    notes=f"Fed to {feeding_record.flock.batch_number} (stock depleted)",
+                )
+    return item
+
+
+def sync_medicine_to_inventory(medicine_record, user=None):
+    """Link & deduct a MedicineRecord from Inventory under Medicine/Vaccine/Vitamin."""
+    category_map = {
+        "medicine": "Medicine",
+        "vaccine": "Vaccine",
+        "vitamin": "Vitamin",
+    }
+    cat_name = category_map.get(medicine_record.medicine_type, "Medicine")
+    item = medicine_record.medicine_item
+
+    if item is None and medicine_record.medicine_name:
+        item = InventoryItem.objects.filter(name__iexact=medicine_record.medicine_name.strip()).first()
+        if item is None:
+            category = _get_or_create_category(cat_name, f"Poultry {cat_name.lower()} supplies")
+            unit = _get_or_create_unit("Bottle", "btl")
+            item = InventoryItem.objects.create(
+                category=category,
+                name=medicine_record.medicine_name.strip(),
+                description=f"Auto-synced from {cat_name} record",
+                quantity=Decimal("0"),
+                unit=unit,
+                reorder_level=Decimal("5"),
+                source_module="medicine",
+                is_active=True,
+                created_by=user or medicine_record.recorded_by,
+            )
+        # Persist FK without re-triggering MedicineRecord.save()
+        type(medicine_record).objects.filter(pk=medicine_record.pk).update(medicine_item=item)
+        medicine_record.medicine_item = item
+
+    if item is None:
+        return None
+
+    if item.source_module == "manual":
+        item.source_module = "medicine"
+        item.save(update_fields=["source_module", "updated_at"])
+
+    ref = f"Medicine Record #{medicine_record.pk}"
+    qty = Decimal(str(medicine_record.quantity_used or 0))
+    if qty > 0 and not InventoryTransaction.objects.filter(reference=ref).exists():
+        if item.quantity >= qty:
+            adjust_stock(
+                item,
+                "out",
+                qty,
+                reference=ref,
+                user=user or medicine_record.recorded_by,
+                notes=f"Administered to {medicine_record.flock.batch_number} on {medicine_record.date_administered}",
+            )
+        elif item.quantity > 0:
+            adjust_stock(
+                item,
+                "adjustment",
+                Decimal("0"),
+                reference=ref,
+                user=user or medicine_record.recorded_by,
+                notes=f"Administered to {medicine_record.flock.batch_number} (stock depleted)",
+            )
+    return item
+
+
+def sync_product_to_inventory(product, user=None):
+    """Reflect a sales.Product in Inventory with its exact name, unit, price, and quantity."""
+    category = _get_or_create_category("Products", "Sellable farm products from the sales catalog")
+    unit = _unit_for_label(product.unit_label)
+
+    item = InventoryItem.objects.filter(product=product).first()
+    if item is None:
+        # Compute sensible initial quantity for newly synced products
+        initial_qty = Decimal("0")
+        if product.product_type == "eggs":
+            egg_item = InventoryItem.objects.filter(source_module="eggs", is_active=True).first()
+            if egg_item and egg_item.quantity > 0:
+                if "tray" in (product.unit_label or "").lower():
+                    initial_qty = (egg_item.quantity // Decimal("30"))
+                else:
+                    initial_qty = egg_item.quantity
+        elif product.product_type == "chicken":
+            from flocks.models import FlockBatch
+
+            total_birds = (
+                FlockBatch.objects.filter(status="active").aggregate(total=Sum("current_quantity"))["total"]
+                or 0
+            )
+            initial_qty = Decimal(str(total_birds))
+
+        item = InventoryItem.objects.create(
+            category=category,
+            name=product.name,
+            description=f"Catalog product ({product.get_product_type_display()})",
+            quantity=Decimal("0"),
+            unit=unit,
+            cost_per_unit=product.unit_price or Decimal("0"),
+            reorder_level=Decimal("10"),
+            source_module="products",
+            product=product,
+            is_active=product.is_active,
+            created_by=user or product.created_by,
+        )
+        if initial_qty > 0:
+            adjust_stock(
+                item,
+                "in",
+                initial_qty,
+                reference=f"Product Sync #{product.pk} ({product.name})",
+                user=user or product.created_by,
+                notes="Initial stock synced from farm records",
+            )
+        return item
+
+    changed_fields = []
+    if item.name != product.name:
+        item.name = product.name
+        changed_fields.append("name")
+    if item.cost_per_unit != product.unit_price:
+        item.cost_per_unit = product.unit_price
+        changed_fields.append("cost_per_unit")
+    if item.unit_id != unit.pk:
+        item.unit = unit
+        changed_fields.append("unit")
+    if item.is_active != product.is_active:
+        item.is_active = product.is_active
+        changed_fields.append("is_active")
+    if item.source_module != "products":
+        item.source_module = "products"
+        changed_fields.append("source_module")
+    if changed_fields:
+        item.save(update_fields=[*changed_fields, "updated_at"])
+    return item
+
+
+def sync_all_inventory(user=None):
+    """Idempotent full sync across Flocks, Feeding, Eggs, Medicine, and Products."""
+    from eggs.models import EggProduction
+    from flocks.models import FlockBatch
+    from medicine.models import MedicineRecord
+    from sales.models import Product
+
+    summary = {"flocks": 0, "eggs": 0, "feeds": 0, "medicine": 0, "products": 0}
+
+    # 1. Classify existing feed & medicine items by category
+    summary["feeds"] = InventoryItem.objects.filter(
+        source_module="manual", category__name__icontains="feed"
+    ).update(source_module="feeding")
+    summary["medicine"] = InventoryItem.objects.filter(
+        source_module="manual",
+        category__name__iregex=r"medicine|vaccine|vitamin",
+    ).update(source_module="medicine")
+
+    # 2. Sync all flocks
+    for flock in FlockBatch.objects.all():
+        sync_flock_to_inventory(flock, user=user)
+        summary["flocks"] += 1
+
+    # 3. Sync any egg production records not yet recorded in inventory transactions
+    for egg in EggProduction.objects.select_related("flock").all():
+        ref = f"Egg Production #{egg.pk} ({egg.flock.batch_number})"
+        if egg.good_eggs and not InventoryTransaction.objects.filter(reference=ref).exists():
+            sync_egg_production_to_inventory(egg, previous_good_eggs=0, user=user)
+            summary["eggs"] += 1
+
+    # Ensure the canonical eggs item exists even if 0 egg records exist yet
+    get_or_create_egg_inventory_item(user=user)
+
+    # 4. Sync any unlinked medicine records
+    for med in MedicineRecord.objects.select_related("flock", "medicine_item").all():
+        sync_medicine_to_inventory(med, user=user)
+
+    # 5. Sync all catalog products
+    for product in Product.objects.all():
+        sync_product_to_inventory(product, user=user)
+        summary["products"] += 1
+
+    return summary

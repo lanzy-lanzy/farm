@@ -46,6 +46,9 @@ class FlockBatch(models.Model):
         if self.current_quantity is None:
             self.current_quantity = self.quantity
         super().save(*args, **kwargs)
+        from inventory.services import sync_flock_to_inventory
+
+        sync_flock_to_inventory(self)
 
     def remaining_stock(self):
         return self.current_quantity or self.quantity

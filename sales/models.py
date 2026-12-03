@@ -111,6 +111,12 @@ class Product(models.Model):
     def __str__(self):
         return f"{self.name} ({self.unit_label})"
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        from inventory.services import sync_product_to_inventory
+
+        sync_product_to_inventory(self)
+
     def default_static_path(self) -> str:
         if self.product_type == "eggs":
             lower = (self.name or "").lower()

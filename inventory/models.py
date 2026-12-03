@@ -14,6 +14,16 @@ SALES_PRODUCT_CHOICES = [
     ("other", "Other"),
 ]
 
+SOURCE_MODULE_CHOICES = [
+    ("manual", "Manual / Supplies"),
+    ("flocks", "Flocks"),
+    ("feeding", "Feeding"),
+    ("eggs", "Eggs"),
+    ("medicine", "Medicine"),
+    ("products", "Products"),
+    ("delivery", "Supplier Delivery"),
+]
+
 
 def stock_status_filters():
     expired = Q(expiration_date__isnull=False, expiration_date__lte=timezone.localdate())
@@ -73,6 +83,26 @@ class InventoryItem(models.Model):
         null=True,
         unique=True,
         help_text="Optional: recorded sales of this product type deduct from this item's stock.",
+    )
+    source_module = models.CharField(
+        max_length=20,
+        choices=SOURCE_MODULE_CHOICES,
+        default="manual",
+        help_text="Origin module that owns or synchronizes this inventory item.",
+    )
+    flock = models.OneToOneField(
+        "flocks.FlockBatch",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inventory_item",
+    )
+    product = models.OneToOneField(
+        "sales.Product",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inventory_item",
     )
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(

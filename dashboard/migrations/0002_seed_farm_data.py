@@ -248,33 +248,8 @@ def seed_farm_data(apps, schema_editor):
         flock.current_quantity = flock.quantity - total
         flock.save(update_fields=["current_quantity"])
 
-    # --- Sales: six records over the past week, mixed payment states ---
-    sales_specs = [
-        # days_ago, type, name, qty, price, buyer idx, flock idx, status, paid
-        (0, "eggs", "Fresh Eggs (tray)", "30", "210.00", 0, 0, "paid", "6300.00"),
-        (1, "chicken", "Live Chicken", "40", "190.00", 1, 3, "paid", "7600.00"),
-        (2, "eggs", "Fresh Eggs (tray)", "25", "210.00", 2, 1, "partial", "3000.00"),
-        (3, "dressed", "Dressed Chicken", "20", "230.00", 3, 4, "paid", "4600.00"),
-        (4, "manure", "Organic Manure (sack)", "15", "150.00", 4, None, "pending", "0.00"),
-        (6, "eggs", "Fresh Eggs (tray)", "20", "205.00", 0, 2, "paid", "4100.00"),
-    ]
+    # --- Sales: intentionally left empty so deployments start with no seeded sales ---
     sales = []
-    for ago, ptype, name, qty, price, buyer_idx, flock_idx, status, paid in sales_specs:
-        quantity, unit_price = Decimal(qty), Decimal(price)
-        sales.append(
-            SalesRecord.objects.create(
-                product_type=ptype,
-                flock=flocks[flock_idx] if flock_idx is not None else None,
-                buyer=buyers[buyer_idx],
-                product_name=name,
-                quantity=quantity,
-                unit_price=unit_price,
-                total_amount=quantity * unit_price,
-                date_sold=days_ago(ago),
-                payment_status=status,
-                amount_paid=Decimal(paid),
-            )
-        )
 
     # --- Buyer catalog: five products offered in the portal ---
     product_specs = [
@@ -425,7 +400,7 @@ def seed_farm_data(apps, schema_editor):
             quoted_unit_price=Decimal(price) if status in ("quoted", "accepted", "converted") else None,
             staff_note="Seeded starter request.",
         )
-        if status == "converted":
+        if status == "converted" and len(sales) > 4:
             order.sales_record = sales[4]
             order.save(update_fields=["sales_record"])
 

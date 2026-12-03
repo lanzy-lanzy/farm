@@ -6,6 +6,7 @@ app_name = "inventory"
 
 urlpatterns = [
     path("", views.inventory_list, name="inventory_list"),
+    path("sync/", views.inventory_sync, name="inventory_sync"),
     # Standalone print / Save-as-PDF preview of the current filtered list.
     path("print/", views.inventory_print, name="inventory_print"),
     path("create/", views.inventory_create, name="inventory_create"),

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -276,3 +278,139 @@ class NotificationUtilTests(TestCase):
         from notifications.models import Notification
 
         self.assertTrue(Notification.objects.filter(notification_type="low_stock").exists())
+
+
+class InventorySyncAndOrganizationTests(TestCase):
+    """Flocks, Feeding, Eggs, Medicine, and Products automatically sync into Inventory."""
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="sync_admin", password="StrongPass123!", role="admin"
+        )
+        self.today = timezone.localdate()
+
+    def test_flocks_and_deaths_sync_to_inventory(self):
+        from deaths.models import DeathRecord
+        from flocks.models import FlockBatch
+
+        flock = FlockBatch.objects.create(
+            batch_number="SYNC-FLOCK-01",
+            breed="Lohmann Brown",
+            quantity=200,
+            date_acquired=self.today,
+            growing_stage="layer",
+            status="active",
+        )
+        item = InventoryItem.objects.get(flock=flock)
+        self.assertEqual(item.source_module, "flocks")
+        self.assertEqual(item.quantity, Decimal("200"))
+        self.assertIn("SYNC-FLOCK-01", item.name)
+
+        # Recording a death updates flock.current_quantity and re-syncs inventory
+        DeathRecord.objects.create(flock=flock, date_recorded=self.today, quantity=15)
+        item.refresh_from_db()
+        self.assertEqual(item.quantity, Decimal("185"))
+
+    def test_egg_production_create_update_delete_syncs_to_inventory(self):
+        from eggs.models import EggProduction
+        from flocks.models import FlockBatch
+        from inventory.services import get_or_create_egg_inventory_item
+
+        egg_item = get_or_create_egg_inventory_item()
+        before = egg_item.quantity
+
+        flock = FlockBatch.objects.create(
+            batch_number="SYNC-EGG-01",
+            breed="Layer",
+            quantity=100,
+            date_acquired=self.today,
+        )
+        egg = EggProduction.objects.create(
+            flock=flock,
+            production_date=self.today,
+            good_eggs=90,
+            cracked_eggs=5,
+            rejected_eggs=2,
+        )
+        egg_item.refresh_from_db()
+        self.assertEqual(egg_item.quantity, before + Decimal("90"))
+
+        # Update good eggs from 90 -> 120 (+30)
+        egg.good_eggs = 120
+        egg.save()
+        egg_item.refresh_from_db()
+        self.assertEqual(egg_item.quantity, before + Decimal("120"))
+
+        # Delete reverses the 120 eggs
+        egg.delete()
+        egg_item.refresh_from_db()
+        self.assertEqual(egg_item.quantity, before)
+
+    def test_feeding_and_medicine_sync_to_inventory(self):
+        from feeding.models import FeedingRecord
+        from flocks.models import FlockBatch
+        from medicine.models import MedicineRecord
+
+        flock = FlockBatch.objects.create(
+            batch_number="SYNC-FEED-01",
+            breed="Broiler",
+            quantity=50,
+            date_acquired=self.today,
+        )
+        feed_cat, _ = InventoryCategory.objects.get_or_create(name="Feeds")
+        kg_unit, _ = Unit.objects.get_or_create(name="Kilogram", defaults={"abbreviation": "kg"})
+        feed = InventoryItem.objects.create(
+            category=feed_cat, name="Sync Test Mash", quantity=Decimal("40"), unit=kg_unit
+        )
+
+        FeedingRecord.objects.create(
+            flock=flock, feed_item=feed, quantity_used=Decimal("10"), feeding_date=self.today
+        )
+        feed.refresh_from_db()
+        self.assertEqual(feed.quantity, Decimal("30"))
+        self.assertEqual(feed.source_module, "feeding")
+
+        # Medicine record without explicit medicine_item auto-creates & links an inventory item
+        med = MedicineRecord.objects.create(
+            flock=flock,
+            medicine_type="vitamin",
+            medicine_name="Sync Electrolyte Plus",
+            dosage="5ml/L",
+            quantity_used=Decimal("2"),
+            date_administered=self.today,
+        )
+        med.refresh_from_db()
+        self.assertIsNotNone(med.medicine_item)
+        self.assertEqual(med.medicine_item.source_module, "medicine")
+        self.assertEqual(med.medicine_item.name, "Sync Electrolyte Plus")
+
+    def test_products_sync_and_organized_inventory_tabs(self):
+        from django.urls import reverse
+        from sales.models import Product
+
+        prod = Product.objects.create(
+            name="Fresh Organic Eggs (Dozen)",
+            product_type="eggs",
+            unit_label="dozen",
+            unit_price=Decimal("120.00"),
+            is_active=True,
+        )
+        item = InventoryItem.objects.get(product=prod)
+        self.assertEqual(item.source_module, "products")
+        self.assertEqual(item.name, "Fresh Organic Eggs (Dozen)")
+        self.assertEqual(item.cost_per_unit, Decimal("120.00"))
+
+        # Rename product -> inventory item name updates automatically
+        prod.name = "Organic Brown Eggs (Dozen)"
+        prod.save()
+        item.refresh_from_db()
+        self.assertEqual(item.name, "Organic Brown Eggs (Dozen)")
+
+        # Organized module tabs & Sync All endpoint
+        self.client.force_login(self.admin)
+        sync_resp = self.client.post(reverse("inventory:inventory_sync"))
+        self.assertEqual(sync_resp.status_code, 302)
+
+        prod_tab = self.client.get(reverse("inventory:inventory_list"), {"source": "products"})
+        self.assertEqual(prod_tab.status_code, 200)
+        self.assertContains(prod_tab, "Organic Brown Eggs (Dozen)")
