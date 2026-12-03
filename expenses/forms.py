@@ -19,6 +19,7 @@ class ExpenseRecordForm(forms.ModelForm):
         fields = [
             "category",
             "description",
+            "spent_by",
             "amount",
             "expense_date",
             "payment_method",
@@ -28,6 +29,9 @@ class ExpenseRecordForm(forms.ModelForm):
         widgets = {
             "category": forms.Select(attrs={"class": "form-input"}),
             "description": forms.TextInput(attrs={"class": "form-input"}),
+            "spent_by": forms.TextInput(
+                attrs={"class": "form-input", "placeholder": "e.g. Juan Dela Cruz (Caretaker)"}
+            ),
             "amount": forms.NumberInput(attrs={"class": "form-input", "step": "0.01"}),
             "expense_date": forms.DateInput(attrs={"class": "form-input", "type": "date"}),
             "payment_method": forms.Select(attrs={"class": "form-input"}),

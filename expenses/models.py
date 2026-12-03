@@ -41,6 +41,13 @@ class ExpenseRecord(models.Model):
         max_length=20, choices=PAYMENT_METHOD_CHOICES, default="cash"
     )
     receipt = models.FileField(upload_to="receipts/", blank=True, null=True)
+    spent_by = models.CharField(
+        max_length=150,
+        blank=True,
+        null=True,
+        verbose_name="End User / Spent By",
+        help_text="Name of the person / end user who made this expense.",
+    )
     notes = models.TextField(blank=True, null=True)
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True

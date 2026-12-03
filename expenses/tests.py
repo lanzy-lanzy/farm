@@ -256,3 +256,32 @@ class SupplierReceiptApiTests(TestCase):
 
                 self.assertTrue(os.path.exists(notice.expense_record.receipt.path))
                 self.assertTrue(p_rows[0]["receipt_url"].startswith("http://testserver/media/receipts/"))
+
+
+class ExpenseEndUserAndCategoriesTests(TestCase):
+    def test_comprehensive_categories_and_spent_by_field(self):
+        from expenses.models import ExpenseRecord
+
+        for expected in ("Electricity", "Water", "Fuel - Gasoline", "Fuel - Diesel", "Labor & Wages"):
+            self.assertTrue(ExpenseCategory.objects.filter(name=expected).exists(), f"Missing {expected}")
+
+        admin = User.objects.create_user(username="exp_admin", password="StrongPass123!", role="admin")
+        self.client.force_login(admin)
+        diesel_cat = ExpenseCategory.objects.get(name="Fuel - Diesel")
+        resp = self.client.post(
+            reverse("expenses:expense_create"),
+            {
+                "category": diesel_cat.pk,
+                "description": "20L diesel for delivery truck",
+                "spent_by": "Juan Dela Cruz",
+                "amount": "1350.00",
+                "expense_date": str(timezone.localdate()),
+                "payment_method": "cash",
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        rec = ExpenseRecord.objects.get(description="20L diesel for delivery truck")
+        self.assertEqual(rec.spent_by, "Juan Dela Cruz")
+        self.assertContains(resp, "Juan Dela Cruz")
+        self.assertContains(resp, "Fuel - Diesel")
