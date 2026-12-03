@@ -232,8 +232,6 @@ def sync_flock_products_from_inventory(user=None):
 
 
 EGG_SIZE_INVENTORY_LABELS = {
-    "pewee": "Farm Eggs — Pewee",
-    "pullet": "Farm Eggs — Pullet",
     "small": "Farm Eggs — Small",
     "medium": "Farm Eggs — Medium",
     "large": "Farm Eggs — Large",

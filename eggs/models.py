@@ -4,8 +4,6 @@ from django.db import models
 
 class EggProduction(models.Model):
     SIZE_FIELDS = [
-        ("pewee", "Pewee", "pewee_eggs"),
-        ("pullet", "Pullet", "pullet_eggs"),
         ("small", "Small", "small_eggs"),
         ("medium", "Medium", "medium_eggs"),
         ("large", "Large", "large_eggs"),

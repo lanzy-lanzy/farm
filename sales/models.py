@@ -76,8 +76,6 @@ class Product(models.Model):
 
     EGG_SIZE_CHOICES = [
         ("", "— Not Applicable —"),
-        ("pewee", "Pewee"),
-        ("pullet", "Pullet"),
         ("small", "Small"),
         ("medium", "Medium"),
         ("large", "Large"),

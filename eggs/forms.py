@@ -9,8 +9,6 @@ class EggProductionForm(forms.ModelForm):
         fields = [
             "flock",
             "production_date",
-            "pewee_eggs",
-            "pullet_eggs",
             "small_eggs",
             "medium_eggs",
             "large_eggs",
@@ -24,8 +22,6 @@ class EggProductionForm(forms.ModelForm):
         widgets = {
             "flock": forms.Select(attrs={"class": "form-input"}),
             "production_date": forms.DateInput(attrs={"class": "form-input", "type": "date"}),
-            "pewee_eggs": forms.NumberInput(attrs={"class": "form-input", "min": "0"}),
-            "pullet_eggs": forms.NumberInput(attrs={"class": "form-input", "min": "0"}),
             "small_eggs": forms.NumberInput(attrs={"class": "form-input", "min": "0"}),
             "medium_eggs": forms.NumberInput(attrs={"class": "form-input", "min": "0"}),
             "large_eggs": forms.NumberInput(attrs={"class": "form-input", "min": "0"}),

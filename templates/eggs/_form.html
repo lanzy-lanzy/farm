@@ -45,15 +45,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Pewee</label>
-                <input type="number" min="0" name="pewee_eggs" value="{{ form.pewee_eggs.value|default:'0' }}" class="egg-size-input w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-green-500">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Pullet</label>
-                <input type="number" min="0" name="pullet_eggs" value="{{ form.pullet_eggs.value|default:'0' }}" class="egg-size-input w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-green-500">
-            </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
             <div>
                 <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Small</label>
                 <input type="number" min="0" name="small_eggs" value="{{ form.small_eggs.value|default:'0' }}" class="egg-size-input w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-green-500">
