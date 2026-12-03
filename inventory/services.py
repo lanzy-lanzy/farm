@@ -200,14 +200,17 @@ def deduct_for_sale(sale, user=None):
         sync_egg_products_from_inventory(user=user)
         return txn
 
-    # 2. Live chicken sale -> deduct heads from linked FlockBatch (or FIFO active flocks)
+    # 2. Live chicken sale -> deduct heads from linked FlockBatch (or product's flock, or FIFO active flocks)
     if sale.product_type == "chicken":
         from flocks.models import FlockBatch
 
         heads_remaining = int(qty)
         if heads_remaining > 0:
+            product_flock = item.product.flock if (item and item.product_id and item.product.flock_id) else None
             if sale.flock_id:
                 target_flocks = [sale.flock]
+            elif product_flock is not None:
+                target_flocks = [product_flock]
             else:
                 target_flocks = list(
                     FlockBatch.objects.filter(status="active", current_quantity__gt=0).order_by("date_acquired", "pk")
@@ -265,20 +268,40 @@ DEFAULT_EGG_PRICES = {
 }
 
 
-def ensure_chicken_product_for_flocks(user=None):
-    """Ensure a sellable 'Live Chicken' catalog Product exists once active flocks are recorded."""
+def ensure_product_for_flock(flock, user=None):
+    """Ensure every FlockBatch is reflected as a sellable Product in Farm Products."""
     from sales.models import Product
 
-    if Product.objects.filter(product_type="chicken").exists():
-        return
-    Product.objects.create(
-        name="Live Chicken",
-        product_type="chicken",
-        unit_label="head",
-        unit_price=Decimal("190.00"),
-        is_active=True,
-        created_by=user,
-    )
+    prod_name = f"Live Chicken — {flock.breed} ({flock.batch_number})"
+    should_be_active = flock.status == "active" and (flock.current_quantity or 0) > 0
+    existing = Product.objects.filter(flock=flock).first()
+    if existing is None:
+        return Product.objects.create(
+            name=prod_name,
+            product_type="chicken",
+            unit_label="head",
+            unit_price=Decimal("190.00"),
+            is_active=should_be_active,
+            flock=flock,
+            created_by=user or flock.created_by,
+        )
+
+    changed = []
+    if existing.name != prod_name:
+        existing.name = prod_name
+        changed.append("name")
+    if existing.is_active != should_be_active:
+        existing.is_active = should_be_active
+        changed.append("is_active")
+    if changed:
+        existing.save(update_fields=[*changed, "updated_at"])
+        sync_product_to_inventory(existing, user=user or flock.created_by)
+    return existing
+
+
+def ensure_chicken_product_for_flocks(user=None):
+    """Backwards-compatible helper (per-flock products are managed by ensure_product_for_flock)."""
+    return None
 
 
 def ensure_egg_product_for_size(size_code, user=None):
@@ -342,7 +365,7 @@ def sync_flock_to_inventory(flock, user=None):
                 user=user or flock.created_by,
                 notes="Initial flock inventory sync",
             )
-            ensure_chicken_product_for_flocks(user=user or flock.created_by)
+        ensure_product_for_flock(flock, user=user or flock.created_by)
         sync_flock_products_from_inventory(user=user or flock.created_by)
         return item
 
@@ -371,19 +394,19 @@ def sync_flock_to_inventory(flock, user=None):
             user=user or flock.created_by,
             notes=f"Synced flock quantity ({flock.get_status_display()})",
         )
+    ensure_product_for_flock(flock, user=user or flock.created_by)
     sync_flock_products_from_inventory(user=user or flock.created_by)
     return item
 
 
 def sync_flock_products_from_inventory(user=None):
-    """Keep chicken-type Product inventory items in sync with total active flock head count."""
+    """Keep chicken-type Product inventory items in sync with their linked flock or total active flocks."""
     from flocks.models import FlockBatch
 
     chicken_items = InventoryItem.objects.filter(
         product__isnull=False,
         product__product_type="chicken",
-        is_active=True,
-    ).select_related("product")
+    ).select_related("product", "product__flock")
     if not chicken_items.exists():
         return
     total_birds = Decimal(
@@ -393,11 +416,16 @@ def sync_flock_products_from_inventory(user=None):
         )
     )
     for prod_item in chicken_items:
-        if prod_item.quantity != total_birds:
+        linked_flock = prod_item.product.flock
+        if linked_flock is not None:
+            target = Decimal(str(linked_flock.current_quantity if linked_flock.status == "active" else 0))
+        else:
+            target = total_birds
+        if prod_item.quantity != target:
             adjust_stock(
                 prod_item,
                 "adjustment",
-                total_birds,
+                target,
                 reference=f"Flock Product Sync ({prod_item.product.name})",
                 user=user,
                 notes="Auto-synced from active flocks in inventory",

@@ -119,6 +119,14 @@ class Product(models.Model):
         help_text="Bundled static asset path under /static/ (persists across redeploys).",
     )
     is_active = models.BooleanField(default=True)
+    flock = models.OneToOneField(
+        "flocks.FlockBatch",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="catalog_product",
+        help_text="Optional: links this sellable product directly to a specific flock batch.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

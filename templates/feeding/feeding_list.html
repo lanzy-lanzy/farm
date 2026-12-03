@@ -41,7 +41,10 @@
                             <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-300">{{ record.feed_category.name }}</span>
                             {% endif %}
                         </td>
-                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.quantity_used }}</td>
+                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">
+                            {{ record.quantity_used }}
+                            <span class="text-xs text-gray-500 dark:text-gray-400">{{ record.unit.abbreviation|default:record.feed_item.unit.abbreviation }}</span>
+                        </td>
                         <td class="px-5 py-4 text-right">
                             <div class="flex items-center justify-end space-x-2">
                                 <button hx-get="{% url 'feeding:feeding_update' record.pk %}" hx-target="#modal-container" hx-swap="innerHTML" class="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors cursor-pointer" title="Edit">

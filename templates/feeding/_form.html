@@ -24,15 +24,26 @@
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Feed Item</label>
-            <select name="feed_item" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+            <select id="feeding-item-select" name="feed_item" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+                <option value="">— Select Feed Item —</option>
                 {% for item in feed_items %}
-                <option value="{{ item.pk }}" {% if form.feed_item.value|stringformat:'s' == item.pk|stringformat:'s' %}selected{% endif %}>{{ item.name }}</option>
+                <option value="{{ item.pk }}" data-unit-id="{{ item.unit_id }}" {% if form.feed_item.value|stringformat:'s' == item.pk|stringformat:'s' %}selected{% endif %}>{{ item.name }} ({{ item.quantity }} {{ item.unit.abbreviation }})</option>
                 {% endfor %}
             </select>
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Quantity Used</label>
-            <input type="number" name="quantity_used" value="{{ form.quantity_used.value|default:'' }}" step="0.01" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+            <input type="number" name="quantity_used" value="{{ form.quantity_used.value|default:'' }}" step="0.01" min="0" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all" required>
+            {% if form.quantity_used.errors %}<p class="text-red-500 text-xs mt-1">{{ form.quantity_used.errors.0 }}</p>{% endif %}
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Unit of Measurement</label>
+            <select id="feeding-unit-select" name="unit" class="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:text-white transition-all">
+                <option value="">— Select Unit —</option>
+                {% for u in units %}
+                <option value="{{ u.pk }}" {% if form.unit.value|stringformat:'s' == u.pk|stringformat:'s' %}selected{% endif %}>{{ u.name }} ({{ u.abbreviation }})</option>
+                {% endfor %}
+            </select>
         </div>
         <div>
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Feeding Date</label>
@@ -52,4 +63,24 @@
         <button type="submit" class="px-5 py-2.5 text-sm font-medium text-white bg-green-700 hover:bg-green-800 rounded-xl shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer">Save</button>
     </div>
 </form>
+<script>
+(function () {
+    const itemSel = document.getElementById('feeding-item-select');
+    const unitSel = document.getElementById('feeding-unit-select');
+    if (!itemSel || !unitSel) return;
+    function syncUnit() {
+        const opt = itemSel.options[itemSel.selectedIndex];
+        const unitId = opt ? opt.getAttribute('data-unit-id') : '';
+        if (unitId && !unitSel.value) {
+            unitSel.value = unitId;
+        }
+    }
+    itemSel.addEventListener('change', () => {
+        const opt = itemSel.options[itemSel.selectedIndex];
+        const unitId = opt ? opt.getAttribute('data-unit-id') : '';
+        if (unitId) unitSel.value = unitId;
+    });
+    syncUnit();
+})();
+</script>
 {% endblock %}

@@ -8,7 +8,7 @@ from django.http import HttpResponse
 from .forms import FeedCategoryForm, FeedingRecordForm
 from .models import FeedCategory, FeedingRecord
 from flocks.models import FlockBatch
-from inventory.models import InventoryItem
+from inventory.models import InventoryItem, Unit
 from notifications.utils import log_activity
 
 
@@ -18,19 +18,24 @@ def is_htmx(request):
 
 @internal_only
 def feeding_list(request):
-    records = FeedingRecord.objects.select_related("flock", "feed_category", "feed_item").all()
+    records = FeedingRecord.objects.select_related(
+        "flock", "feed_category", "feed_item", "feed_item__unit", "unit"
+    ).all()
     return render(request, "feeding/feeding_list.html", {"records": records})
 
 
 @internal_only
 def feeding_create(request):
     flocks = FlockBatch.objects.filter(status="active")
-    feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True)
+    feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True).select_related("unit")
     feed_categories = FeedCategory.objects.all()
+    units = Unit.objects.all()
     if request.method == "POST":
         form = FeedingRecordForm(request.POST)
         if form.is_valid():
             record = form.save(commit=False)
+            if record.unit_id is None and record.feed_item_id:
+                record.unit = record.feed_item.unit
             record.recorded_by = request.user
             record.save()
             log_activity(request.user, "create", "FeedingRecord", record.pk, record.__str__(), "Created feeding record")
@@ -46,7 +51,13 @@ def feeding_create(request):
     return render(
         request,
         template,
-        {"form": form, "flocks": flocks, "feed_items": feed_items, "feed_categories": feed_categories},
+        {
+            "form": form,
+            "flocks": flocks,
+            "feed_items": feed_items,
+            "feed_categories": feed_categories,
+            "units": units,
+        },
     )
 
 
@@ -54,12 +65,16 @@ def feeding_create(request):
 def feeding_update(request, pk):
     record = get_object_or_404(FeedingRecord, pk=pk)
     flocks = FlockBatch.objects.filter(status="active")
-    feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True)
+    feed_items = InventoryItem.objects.filter(category__name__iexact="Feeds", is_active=True).select_related("unit")
     feed_categories = FeedCategory.objects.all()
+    units = Unit.objects.all()
     if request.method == "POST":
         form = FeedingRecordForm(request.POST, instance=record)
         if form.is_valid():
-            form.save()
+            updated = form.save(commit=False)
+            if updated.unit_id is None and updated.feed_item_id:
+                updated.unit = updated.feed_item.unit
+            updated.save()
             log_activity(request.user, "update", "FeedingRecord", record.pk, record.__str__(), "Updated feeding record")
             messages.success(request, "Feeding record updated successfully.")
             if is_htmx(request):
@@ -79,6 +94,7 @@ def feeding_update(request, pk):
             "flocks": flocks,
             "feed_items": feed_items,
             "feed_categories": feed_categories,
+            "units": units,
         },
     )
 

@@ -33,6 +33,13 @@ class FeedingRecord(models.Model):
         related_name="feeding_records",
     )
     quantity_used = models.DecimalField(max_digits=10, decimal_places=2)
+    unit = models.ForeignKey(
+        "inventory.Unit",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="feeding_records",
+    )
     feeding_date = models.DateField()
     feeding_time = models.TimeField(blank=True, null=True)
     remarks = models.TextField(blank=True, null=True)
