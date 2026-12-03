@@ -81,6 +81,8 @@ class Product(models.Model):
         ("large", "Large"),
         ("extra_large", "Extra Large (XL)"),
         ("jumbo", "Jumbo"),
+        ("cracked", "Cracked (Low Price)"),
+        ("rejected", "Rejected (Low Price)"),
     ]
 
     UNIT_LABEL_CHOICES = [

@@ -586,3 +586,64 @@ class InventorySyncAndOrganizationTests(TestCase):
         self.assertEqual(flock.current_quantity, 75)
         self.assertEqual(flock_inv.quantity, Decimal("75"))
         self.assertEqual(chicken_prod_inv.quantity, Decimal("75"))
+
+    def test_cracked_and_rejected_eggs_sell_at_low_price_and_sync_prices_to_inventory(self):
+        from eggs.models import EggProduction
+        from flocks.models import FlockBatch
+        from inventory.services import deduct_for_sale
+        from sales.models import Product, SalesRecord
+
+        flock = FlockBatch.objects.create(
+            batch_number="GRADE-01",
+            breed="ISA Brown",
+            quantity=200,
+            date_acquired=self.today,
+            status="active",
+        )
+        EggProduction.objects.create(
+            flock=flock,
+            production_date=self.today,
+            large_eggs=60,
+            cracked_eggs=60,
+            rejected_eggs=30,
+        )
+
+        cracked_prod = Product.objects.get(product_type="eggs", egg_size="cracked")
+        rejected_prod = Product.objects.get(product_type="eggs", egg_size="rejected")
+        self.assertEqual(cracked_prod.unit_price, Decimal("90.00"))
+        self.assertEqual(rejected_prod.unit_price, Decimal("60.00"))
+
+        cracked_inv = InventoryItem.objects.get(source_module="eggs", name="Farm Eggs — Cracked")
+        rejected_inv = InventoryItem.objects.get(source_module="eggs", name="Farm Eggs — Rejected")
+        cracked_prod_inv = InventoryItem.objects.get(product=cracked_prod)
+        rejected_prod_inv = InventoryItem.objects.get(product=rejected_prod)
+        self.assertEqual(cracked_inv.quantity, Decimal("60"))
+        self.assertEqual(cracked_prod_inv.quantity, Decimal("2"))
+        self.assertEqual(rejected_prod_inv.quantity, Decimal("1"))
+        # Price synced to both product inventory (₱90/tray) and per-piece egg inventory (₱3.00/pc)
+        self.assertEqual(cracked_prod_inv.cost_per_unit, Decimal("90.00"))
+        self.assertEqual(cracked_inv.cost_per_unit, Decimal("3.00"))
+
+        # Updating product selling price syncs immediately to both product & source inventory
+        cracked_prod.unit_price = Decimal("120.00")
+        cracked_prod.save()
+        cracked_prod_inv.refresh_from_db()
+        cracked_inv.refresh_from_db()
+        self.assertEqual(cracked_prod_inv.cost_per_unit, Decimal("120.00"))
+        self.assertEqual(cracked_inv.cost_per_unit, Decimal("4.00"))
+
+        # Selling 1 tray of Cracked Eggs deducts 30 pcs from Farm Eggs — Cracked (60 -> 30) & product (2 -> 1)
+        sale = SalesRecord.objects.create(
+            product_type="eggs",
+            product_name=cracked_prod.display_name(),
+            quantity=Decimal("1"),
+            unit_price=Decimal("120.00"),
+            date_sold=self.today,
+            payment_status="paid",
+            amount_paid=Decimal("120.00"),
+        )
+        deduct_for_sale(sale, user=self.admin)
+        cracked_inv.refresh_from_db()
+        cracked_prod_inv.refresh_from_db()
+        self.assertEqual(cracked_inv.quantity, Decimal("30"))
+        self.assertEqual(cracked_prod_inv.quantity, Decimal("1"))

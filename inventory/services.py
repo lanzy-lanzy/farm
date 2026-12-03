@@ -98,6 +98,10 @@ def mapped_item_for_product(product_type, product_name=None):
 
 def _infer_egg_size_from_name(name):
     lower = (name or "").lower()
+    if "cracked" in lower:
+        return "cracked"
+    if "rejected" in lower or "reject" in lower:
+        return "rejected"
     if "extra large" in lower or "(xl)" in lower:
         return "extra_large"
     if "jumbo" in lower:
@@ -184,9 +188,13 @@ def deduct_for_sale(sale, user=None):
                     notes=f"Sold {qty} {sale.product_name}",
                 )
 
-        total_egg_item = InventoryItem.objects.filter(
-            source_module="eggs", name__iexact="Farm Eggs (Good)", is_active=True
-        ).first()
+        total_egg_item = (
+            InventoryItem.objects.filter(
+                source_module="eggs", name__iexact="Farm Eggs (Good)", is_active=True
+            ).first()
+            if egg_size not in ("cracked", "rejected")
+            else None
+        )
         if total_egg_item is not None:
             total_txn = _safe_deduct(
                 total_egg_item,
@@ -265,6 +273,8 @@ DEFAULT_EGG_PRICES = {
     "large": Decimal("220.00"),
     "extra_large": Decimal("240.00"),
     "jumbo": Decimal("260.00"),
+    "cracked": Decimal("90.00"),
+    "rejected": Decimal("60.00"),
 }
 
 
@@ -305,14 +315,20 @@ def ensure_chicken_product_for_flocks(user=None):
 
 
 def ensure_egg_product_for_size(size_code, user=None):
-    """Ensure a sellable egg catalog Product exists for a harvested egg size."""
+    """Ensure a sellable egg catalog Product exists for a harvested egg size/grade."""
     from sales.models import Product
 
     if size_code:
         if Product.objects.filter(product_type="eggs", egg_size=size_code).exists():
             return
+        if size_code == "cracked":
+            prod_name = "Cracked Eggs"
+        elif size_code == "rejected":
+            prod_name = "Rejected Eggs"
+        else:
+            prod_name = "Fresh Eggs"
         Product.objects.create(
-            name="Fresh Eggs",
+            name=prod_name,
             product_type="eggs",
             egg_size=size_code,
             unit_label="tray",
@@ -438,6 +454,8 @@ EGG_SIZE_INVENTORY_LABELS = {
     "large": "Farm Eggs — Large",
     "extra_large": "Farm Eggs — Extra Large (XL)",
     "jumbo": "Farm Eggs — Jumbo",
+    "cracked": "Farm Eggs — Cracked",
+    "rejected": "Farm Eggs — Rejected",
 }
 
 
@@ -540,8 +558,15 @@ def sync_egg_products_from_inventory(user=None):
             )
 
 
-def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, previous_sizes=None, user=None):
-    """Synchronize an EggProduction record's total and per-size good eggs into Inventory & Products."""
+def sync_egg_production_to_inventory(
+    egg_record,
+    previous_good_eggs=0,
+    previous_sizes=None,
+    previous_cracked_eggs=0,
+    previous_rejected_eggs=0,
+    user=None,
+):
+    """Synchronize an EggProduction record's total, per-size, cracked, and rejected eggs into Inventory & Products."""
     actor = user or egg_record.recorded_by
     item = get_or_create_egg_inventory_item(user=actor)
     delta = Decimal(str((egg_record.good_eggs or 0) - (previous_good_eggs or 0)))
@@ -567,12 +592,17 @@ def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, previous_
         )
 
     # Sync each harvested egg size into its own Eggs inventory item & ensure sellable Product
-    prev_map = previous_sizes or {}
-    curr_map = egg_record.size_counts() if hasattr(egg_record, "size_counts") else {}
-    any_sized = False
+    prev_map = dict(previous_sizes or {})
+    curr_map = dict(egg_record.size_counts() if hasattr(egg_record, "size_counts") else {})
+    any_sized = any((v or 0) > 0 for v in curr_map.values())
+
+    # Include cracked and rejected eggs as sellable low-price grades
+    prev_map["cracked"] = previous_cracked_eggs or 0
+    curr_map["cracked"] = egg_record.cracked_eggs or 0
+    prev_map["rejected"] = previous_rejected_eggs or 0
+    curr_map["rejected"] = egg_record.rejected_eggs or 0
+
     for size_code, curr_qty in curr_map.items():
-        if (curr_qty or 0) > 0:
-            any_sized = True
         old_qty = prev_map.get(size_code, 0) or 0
         size_delta = Decimal(str((curr_qty or 0) - old_qty))
         if size_delta == 0:
@@ -704,6 +734,26 @@ def sync_medicine_to_inventory(medicine_record, user=None):
     return item
 
 
+def _sync_source_inventory_price(product):
+    """Propagate a Product's selling unit_price to its linked source InventoryItem (Eggs / Flock)."""
+    price = product.unit_price or Decimal("0")
+    if product.product_type == "eggs" and product.egg_size:
+        sized_name = EGG_SIZE_INVENTORY_LABELS.get(product.egg_size)
+        if sized_name:
+            label = (product.unit_label or "").lower()
+            if "tray" in label:
+                per_piece = (price / Decimal("30")).quantize(Decimal("0.01"))
+            elif "dozen" in label:
+                per_piece = (price / Decimal("12")).quantize(Decimal("0.01"))
+            else:
+                per_piece = price
+            InventoryItem.objects.filter(
+                source_module="eggs", name__iexact=sized_name
+            ).update(cost_per_unit=per_piece)
+    elif product.product_type == "chicken" and product.flock_id:
+        InventoryItem.objects.filter(flock_id=product.flock_id).update(cost_per_unit=price)
+
+
 def sync_product_to_inventory(product, user=None):
     """Reflect a sales.Product in Inventory with its exact name, unit, price, and quantity."""
     category = _get_or_create_category("Products", "Sellable farm products from the sales catalog")
@@ -755,6 +805,7 @@ def sync_product_to_inventory(product, user=None):
                 user=user or product.created_by,
                 notes="Initial stock synced from farm records",
             )
+        _sync_source_inventory_price(product)
         return item
 
     changed_fields = []
@@ -775,6 +826,7 @@ def sync_product_to_inventory(product, user=None):
         changed_fields.append("source_module")
     if changed_fields:
         item.save(update_fields=[*changed_fields, "updated_at"])
+    _sync_source_inventory_price(product)
     return item
 
 

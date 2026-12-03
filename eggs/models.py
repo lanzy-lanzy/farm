@@ -56,11 +56,15 @@ class EggProduction(models.Model):
 
     def save(self, *args, **kwargs):
         prev_good = 0
+        prev_cracked = 0
+        prev_rejected = 0
         prev_sizes = {code: 0 for code, _, _ in self.SIZE_FIELDS}
         if self.pk:
             prev = EggProduction.objects.filter(pk=self.pk).first()
             if prev is not None:
                 prev_good = prev.good_eggs or 0
+                prev_cracked = prev.cracked_eggs or 0
+                prev_rejected = prev.rejected_eggs or 0
                 prev_sizes = prev.size_counts()
 
         sized_total = sum(self.size_counts().values())
@@ -74,21 +78,29 @@ class EggProduction(models.Model):
             self,
             previous_good_eggs=prev_good,
             previous_sizes=prev_sizes,
+            previous_cracked_eggs=prev_cracked,
+            previous_rejected_eggs=prev_rejected,
         )
 
     def delete(self, *args, **kwargs):
         prev_good = self.good_eggs or 0
+        prev_cracked = self.cracked_eggs or 0
+        prev_rejected = self.rejected_eggs or 0
         prev_sizes = self.size_counts()
-        if prev_good > 0 or any(prev_sizes.values()):
+        if prev_good > 0 or prev_cracked > 0 or prev_rejected > 0 or any(prev_sizes.values()):
             from inventory.services import sync_egg_production_to_inventory
 
             for _, _, field_name in self.SIZE_FIELDS:
                 setattr(self, field_name, 0)
             self.good_eggs = 0
+            self.cracked_eggs = 0
+            self.rejected_eggs = 0
             sync_egg_production_to_inventory(
                 self,
                 previous_good_eggs=prev_good,
                 previous_sizes=prev_sizes,
+                previous_cracked_eggs=prev_cracked,
+                previous_rejected_eggs=prev_rejected,
             )
         super().delete(*args, **kwargs)
 
