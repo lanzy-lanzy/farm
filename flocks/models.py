@@ -32,6 +32,22 @@ class FlockBatch(models.Model):
         ("broiler", "Broiler"),
     ]
 
+    BREED_CHOICES = [
+        ("Lohmann Brown", "Lohmann Brown (Layer)"),
+        ("ISA Brown", "ISA Brown (Layer)"),
+        ("Dekalb White", "Dekalb White (Layer)"),
+        ("Hy-Line Brown", "Hy-Line Brown (Layer)"),
+        ("Babcock", "Babcock (Layer)"),
+        ("Rhode Island Red", "Rhode Island Red (Dual-Purpose)"),
+        ("Cobb 500", "Cobb 500 (Broiler)"),
+        ("Ross 308", "Ross 308 (Broiler)"),
+        ("Arbor Acres", "Arbor Acres (Broiler)"),
+        ("Sasso", "Sasso (Free-Range)"),
+        ("Kabir", "Kabir (Heritage)"),
+        ("Philippine Native", "Philippine Native"),
+        ("Other", "Other"),
+    ]
+
     batch_number = models.CharField(max_length=50, unique=True)
     category = models.ForeignKey(
         FlockCategory,

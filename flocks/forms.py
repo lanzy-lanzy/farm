@@ -14,6 +14,11 @@ class FlockCategoryForm(forms.ModelForm):
 
 
 class FlockBatchForm(forms.ModelForm):
+    breed = forms.ChoiceField(
+        choices=[("", "— Select Breed —")] + FlockBatch.BREED_CHOICES,
+        widget=forms.Select(attrs={"class": "form-input"}),
+    )
+
     class Meta:
         model = FlockBatch
         fields = [
@@ -31,7 +36,6 @@ class FlockBatchForm(forms.ModelForm):
         widgets = {
             "batch_number": forms.TextInput(attrs={"class": "form-input"}),
             "category": forms.Select(attrs={"class": "form-input"}),
-            "breed": forms.TextInput(attrs={"class": "form-input"}),
             "quantity": forms.NumberInput(attrs={"class": "form-input"}),
             "age_days": forms.NumberInput(attrs={"class": "form-input"}),
             "source": forms.TextInput(attrs={"class": "form-input"}),
@@ -40,3 +44,11 @@ class FlockBatchForm(forms.ModelForm):
             "status": forms.Select(attrs={"class": "form-input"}),
             "notes": forms.Textarea(attrs={"class": "form-input", "rows": 3}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = getattr(self.instance, "breed", None)
+        choices = [("", "— Select Breed —")] + list(FlockBatch.BREED_CHOICES)
+        if current and all(c[0] != current for c in choices):
+            choices.append((current, current))
+        self.fields["breed"].choices = choices
