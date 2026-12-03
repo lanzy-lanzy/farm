@@ -198,8 +198,12 @@ class BuyerProductCatalogView(APIView):
     permission_classes = [IsVerifiedBuyer]
 
     def get(self, request):
-        products = Product.objects.filter(is_active=True).order_by("product_type", "name")
-        return Response(BuyerProductSerializer(products, many=True).data)
+        products = (
+            Product.objects.filter(is_active=True)
+            .select_related("flock", "flock__category", "inventory_item")
+            .order_by("product_type", "name", "egg_size")
+        )
+        return Response(BuyerProductSerializer(products, many=True, context={"request": request}).data)
 
 
 class DeliveryNoticePortalViewSet(viewsets.ModelViewSet):

@@ -100,7 +100,11 @@ class OrderRequestPortalSerializer(serializers.ModelSerializer):
             product = matches.first()
         if attrs.get("quantity", 0) <= 0:
             raise serializers.ValidationError({"quantity": "Enter a positive quantity."})
-        attrs.update(product_type=product.product_type, product_name=product.name, requested_unit_price=product.unit_price)
+        attrs.update(
+            product_type=product.product_type,
+            product_name=product.display_name(),
+            requested_unit_price=product.unit_price,
+        )
         return attrs
 
     status = serializers.CharField(read_only=True)
@@ -158,10 +162,32 @@ class SupplyUnitSerializer(serializers.ModelSerializer):
 
 class BuyerProductSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
+    display_name = serializers.SerializerMethodField()
+    egg_size_display = serializers.SerializerMethodField()
+    flock_batch = serializers.CharField(source="flock.batch_number", read_only=True, default=None)
+    flock_breed = serializers.CharField(source="flock.breed", read_only=True, default=None)
+    flock_category = serializers.CharField(source="flock.category.name", read_only=True, default=None)
+    available_quantity = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
-        fields = ["id", "name", "product_type", "unit_label", "unit_price", "image_url"]
+        fields = [
+            "id", "name", "display_name", "product_type", "egg_size", "egg_size_display",
+            "flock_batch", "flock_breed", "flock_category", "available_quantity",
+            "unit_label", "unit_price", "image_url",
+        ]
+
+    def get_display_name(self, obj):
+        return obj.display_name()
+
+    def get_egg_size_display(self, obj):
+        return obj.get_egg_size_display() if obj.egg_size else None
+
+    def get_available_quantity(self, obj):
+        inv = getattr(obj, "inventory_item", None)
+        if inv is None:
+            return None
+        return inv.quantity
 
     def get_image_url(self, obj):
         url = obj.image_url
