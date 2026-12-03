@@ -55,6 +55,29 @@ DELIVERY_DESCRIPTIONS = [
 
 
 def seed_farm_data(apps, schema_editor):
+    """Ensure basic lookup tables exist without populating operational farm records."""
+    InventoryCategory = apps.get_model("inventory", "InventoryCategory")
+    Unit = apps.get_model("inventory", "Unit")
+    ExpenseCategory = apps.get_model("expenses", "ExpenseCategory")
+
+    for name in ["Flocks", "Feeds", "Eggs", "Medicine", "Vaccine", "Vitamin", "Products", "Supplies"]:
+        InventoryCategory.objects.get_or_create(name=name)
+    for name, abbr in [
+        ("Head", "hd"),
+        ("Kilogram", "kg"),
+        ("Sack", "sack"),
+        ("Tray", "tray"),
+        ("Piece", "pc"),
+        ("Bottle", "btl"),
+        ("Liter", "L"),
+    ]:
+        Unit.objects.get_or_create(name=name, defaults={"abbreviation": abbr})
+    for name in ["Feeds", "Medicine", "Labor", "Utilities", "Maintenance"]:
+        ExpenseCategory.objects.get_or_create(name=name)
+    return
+
+
+def _legacy_seed_farm_data_disabled(apps, schema_editor):
     FlockBatch = apps.get_model("flocks", "FlockBatch")
     if FlockBatch.objects.exists():
         return  # Real data present; never seed over it.

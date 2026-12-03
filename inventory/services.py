@@ -170,6 +170,7 @@ def sync_flock_to_inventory(flock, user=None):
                 user=user or flock.created_by,
                 notes="Initial flock inventory sync",
             )
+        sync_flock_products_from_inventory(user=user or flock.created_by)
         return item
 
     changed_fields = []
@@ -197,7 +198,67 @@ def sync_flock_to_inventory(flock, user=None):
             user=user or flock.created_by,
             notes=f"Synced flock quantity ({flock.get_status_display()})",
         )
+    sync_flock_products_from_inventory(user=user or flock.created_by)
     return item
+
+
+def sync_flock_products_from_inventory(user=None):
+    """Keep chicken-type Product inventory items in sync with total active flock head count."""
+    from flocks.models import FlockBatch
+
+    chicken_items = InventoryItem.objects.filter(
+        product__isnull=False,
+        product__product_type="chicken",
+        is_active=True,
+    ).select_related("product")
+    if not chicken_items.exists():
+        return
+    total_birds = Decimal(
+        str(
+            FlockBatch.objects.filter(status="active").aggregate(total=Sum("current_quantity"))["total"]
+            or 0
+        )
+    )
+    for prod_item in chicken_items:
+        if prod_item.quantity != total_birds:
+            adjust_stock(
+                prod_item,
+                "adjustment",
+                total_birds,
+                reference=f"Flock Product Sync ({prod_item.product.name})",
+                user=user,
+                notes="Auto-synced from active flocks in inventory",
+            )
+
+
+def sync_egg_products_from_inventory(user=None):
+    """Keep egg-type Product inventory items in sync with Farm Eggs (Good) inventory."""
+    egg_items = InventoryItem.objects.filter(
+        product__isnull=False,
+        product__product_type="eggs",
+        is_active=True,
+    ).select_related("product")
+    if not egg_items.exists():
+        return
+    egg_stock = InventoryItem.objects.filter(source_module="eggs", is_active=True).first()
+    available_eggs = egg_stock.quantity if egg_stock else Decimal("0")
+    for prod_item in egg_items:
+        label = (prod_item.product.unit_label or "").lower()
+        if "tray" in label:
+            target = available_eggs // Decimal("30")
+        elif "dozen" in label:
+            target = available_eggs // Decimal("12")
+        else:
+            target = available_eggs
+        if prod_item.quantity != target:
+            adjust_stock(
+                prod_item,
+                "adjustment",
+                target,
+                reference=f"Egg Product Sync ({prod_item.product.name})",
+                user=user,
+                notes="Auto-synced from collected good eggs in inventory",
+            )
 
 
 def get_or_create_egg_inventory_item(user=None):
@@ -252,6 +313,7 @@ def sync_egg_production_to_inventory(egg_record, previous_good_eggs=0, user=None
             user=user or egg_record.recorded_by,
             notes=f"Adjusted from egg production update ({egg_record.production_date})",
         )
+    sync_egg_products_from_inventory(user=user or egg_record.recorded_by)
     return item
 
 
@@ -450,16 +512,15 @@ def sync_all_inventory(user=None):
             sync_egg_production_to_inventory(egg, previous_good_eggs=0, user=user)
             summary["eggs"] += 1
 
-    # Ensure the canonical eggs item exists even if 0 egg records exist yet
-    get_or_create_egg_inventory_item(user=user)
-
     # 4. Sync any unlinked medicine records
     for med in MedicineRecord.objects.select_related("flock", "medicine_item").all():
         sync_medicine_to_inventory(med, user=user)
 
-    # 5. Sync all catalog products
+    # 5. Sync all catalog products (and refresh egg/flock derived product quantities)
     for product in Product.objects.all():
         sync_product_to_inventory(product, user=user)
         summary["products"] += 1
+    sync_egg_products_from_inventory(user=user)
+    sync_flock_products_from_inventory(user=user)
 
     return summary

@@ -414,3 +414,49 @@ class InventorySyncAndOrganizationTests(TestCase):
         prod_tab = self.client.get(reverse("inventory:inventory_list"), {"source": "products"})
         self.assertEqual(prod_tab.status_code, 200)
         self.assertContains(prod_tab, "Organic Brown Eggs (Dozen)")
+
+    def test_clean_empty_start_and_products_rely_on_eggs_and_flocks(self):
+        from deaths.models import DeathRecord
+        from eggs.models import EggProduction
+        from feeding.models import FeedingRecord
+        from flocks.models import FlockBatch
+        from medicine.models import MedicineRecord
+        from sales.models import Product, SalesRecord
+
+        # Freshly migrated database has 0 seeded operational records
+        self.assertEqual(InventoryItem.objects.count(), 0)
+        self.assertEqual(FlockBatch.objects.count(), 0)
+        self.assertEqual(FeedingRecord.objects.count(), 0)
+        self.assertEqual(EggProduction.objects.count(), 0)
+        self.assertEqual(MedicineRecord.objects.count(), 0)
+        self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(SalesRecord.objects.count(), 0)
+
+        # User manually adds Products first (both start at 0)
+        egg_prod = Product.objects.create(
+            name="Fresh Eggs (Tray)", product_type="eggs", unit_label="tray", unit_price=Decimal("210.00")
+        )
+        chicken_prod = Product.objects.create(
+            name="Live Chicken", product_type="chicken", unit_label="pc", unit_price=Decimal("190.00")
+        )
+        egg_prod_inv = InventoryItem.objects.get(product=egg_prod)
+        chicken_prod_inv = InventoryItem.objects.get(product=chicken_prod)
+        self.assertEqual(egg_prod_inv.quantity, Decimal("0"))
+        self.assertEqual(chicken_prod_inv.quantity, Decimal("0"))
+
+        # User adds a Flock (100 birds) -> Live Chicken product inventory auto-updates to 100
+        flock = FlockBatch.objects.create(
+            batch_number="MANUAL-001", breed="Layer", quantity=100, date_acquired=self.today, status="active"
+        )
+        chicken_prod_inv.refresh_from_db()
+        self.assertEqual(chicken_prod_inv.quantity, Decimal("100"))
+
+        # User records Egg Production (90 good eggs) -> Eggs (Tray) auto-updates to 3 trays
+        EggProduction.objects.create(flock=flock, production_date=self.today, good_eggs=90)
+        egg_prod_inv.refresh_from_db()
+        self.assertEqual(egg_prod_inv.quantity, Decimal("3"))
+
+        # User records 10 deaths -> Live Chicken product inventory auto-updates to 90
+        DeathRecord.objects.create(flock=flock, date_recorded=self.today, quantity=10)
+        chicken_prod_inv.refresh_from_db()
+        self.assertEqual(chicken_prod_inv.quantity, Decimal("90"))
