@@ -31,11 +31,16 @@ class SupplierForm(forms.ModelForm):
 class SupplyItemForm(forms.ModelForm):
     class Meta:
         model = SupplyItem
-        fields = ["name", "category", "unit_price", "unit", "availability"]
+        fields = ["name", "category", "unit_price", "quantity", "unit", "availability"]
+        labels = {
+            "unit": "Unit of Measurement",
+            "quantity": "Available Quantity",
+        }
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-input"}),
             "category": forms.TextInput(attrs={"class": "form-input"}),
             "unit_price": forms.NumberInput(attrs={"class": "form-input", "min": 0, "step": "0.01"}),
+            "quantity": forms.NumberInput(attrs={"class": "form-input", "min": 0, "step": "0.01"}),
             "unit": forms.Select(attrs={"class": "form-input"}),
             "availability": forms.Select(attrs={"class": "form-input"}),
         }
@@ -44,8 +49,11 @@ class SupplyItemForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         from inventory.models import Unit
 
-        self.fields["unit"].queryset = Unit.objects.all()
+        self.fields["unit"].queryset = Unit.objects.all().order_by("name")
         self.fields["unit"].required = False
+        self.fields["unit"].empty_label = "— Select Unit of Measurement —"
+        self.fields["unit"].label_from_instance = lambda u: f"{u.name} ({u.abbreviation})"
+        self.fields["quantity"].required = False
 
 
 class DeliveryNoticeForm(forms.ModelForm):
@@ -86,8 +94,25 @@ class FarmDeliveryOrderForm(forms.ModelForm):
         self.fields["supplier"].queryset = Supplier.objects.filter(
             is_active=True, verification_status="approved"
         )
-        self.fields["supply_item"].queryset = SupplyItem.objects.filter(is_active=True)
+        self.fields["supply_item"].queryset = (
+            SupplyItem.objects.filter(is_active=True)
+            .select_related("unit", "supplier")
+            .order_by("name")
+        )
         self.fields["supply_item"].required = False
+
+        def _item_label(item):
+            parts = [item.name]
+            if item.unit_id:
+                parts.append(f"{item.unit.name} ({item.unit.abbreviation})")
+            if item.unit_price is not None:
+                parts.append(f"₱{item.unit_price:,.2f}")
+            if item.quantity is not None and item.quantity > 0:
+                qty_str = f"{int(item.quantity)}" if item.quantity == int(item.quantity) else f"{item.quantity:.2f}"
+                parts.append(f"{qty_str} avail.")
+            return " — ".join(parts)
+
+        self.fields["supply_item"].label_from_instance = _item_label
 
     def clean(self):
         cleaned = super().clean()

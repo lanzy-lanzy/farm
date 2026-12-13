@@ -166,12 +166,13 @@ class SalesHistorySerializer(serializers.ModelSerializer):
 class SupplyItemSerializer(serializers.ModelSerializer):
     supplier_name = serializers.CharField(source="supplier.name", read_only=True)
     unit_name = serializers.CharField(source="unit.name", read_only=True, default=None)
+    unit_abbreviation = serializers.CharField(source="unit.abbreviation", read_only=True, default=None)
 
     class Meta:
         model = SupplyItem
         fields = [
             "id", "supplier_name", "name", "category", "unit_price", "quantity", "unit",
-            "unit_name", "availability", "is_active", "created_at", "updated_at",
+            "unit_name", "unit_abbreviation", "availability", "is_active", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "supplier_name", "created_at"]
         extra_kwargs = {
@@ -256,6 +257,8 @@ class DeliveryNoticePortalSerializer(serializers.ModelSerializer):
     status = serializers.CharField(read_only=True)
     origin = serializers.CharField(read_only=True)
     supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+    supply_item_unit = serializers.CharField(source="supply_item.unit.name", read_only=True, default=None)
+    supply_item_unit_abbr = serializers.CharField(source="supply_item.unit.abbreviation", read_only=True, default=None)
     receipt_url = serializers.SerializerMethodField()
     receipt_name = serializers.SerializerMethodField()
     expense_amount = serializers.DecimalField(
@@ -265,12 +268,14 @@ class DeliveryNoticePortalSerializer(serializers.ModelSerializer):
     class Meta:
         model = DeliveryNotice
         fields = [
-            "id", "supplier_name", "origin", "supply_item", "description", "quantity",
+            "id", "supplier_name", "origin", "supply_item", "supply_item_unit", "supply_item_unit_abbr",
+            "description", "quantity",
             "expected_date", "supplier_note", "status", "expense_record", "expense_amount",
             "receipt_url", "receipt_name", "created_at",
         ]
         read_only_fields = [
-            "id", "supplier_name", "origin", "status", "expense_record",
+            "id", "supplier_name", "origin", "supply_item_unit", "supply_item_unit_abbr",
+            "status", "expense_record",
             "expense_amount", "receipt_url", "receipt_name", "created_at",
         ]
 

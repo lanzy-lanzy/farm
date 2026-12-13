@@ -473,11 +473,23 @@ class InternalOptionsView(APIView):
             .order_by("name")
             .values("id", "name")
         )
-        items = list(
-            SupplyItem.objects.filter(is_active=True, supplier__in=[s["id"] for s in suppliers])
+        items = [
+            {
+                "id": it.pk,
+                "supplier": it.supplier_id,
+                "name": it.name,
+                "category": it.category,
+                "unit_price": it.unit_price,
+                "quantity": it.quantity,
+                "unit_name": it.unit.name if it.unit_id else None,
+                "unit_abbreviation": it.unit.abbreviation if it.unit_id else None,
+            }
+            for it in SupplyItem.objects.filter(
+                is_active=True, supplier__in=[s["id"] for s in suppliers]
+            )
+            .select_related("unit")
             .order_by("name")
-            .values("id", "supplier", "name", "category", "unit_price")
-        )
+        ]
         inventory_items = list(
             InventoryItem.objects.filter(is_active=True)
             .order_by("name")
