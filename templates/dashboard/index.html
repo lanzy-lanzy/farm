@@ -98,20 +98,39 @@
         </a>
     </div>
 
-    <!-- Sales & Expenses -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <!-- Income, Expenses & Net Income -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <a href="{% url 'sales:sales_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
-            <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Sales Summary</h3>
+            <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Gross Income (Sales)</h3>
             <div class="space-y-2">
                 <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_sales|floatformat:"2g" }}</span></div>
                 <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_sales|floatformat:"2g" }}</span></div>
+                <div class="flex justify-between pt-2 border-t border-gray-100 dark:border-gray-700"><span class="text-gray-600 dark:text-gray-300 font-medium">All Time</span><span class="font-bold text-emerald-600 dark:text-emerald-400">₱{{ total_sales|floatformat:"2g" }}</span></div>
             </div>
         </a>
         <a href="{% url 'expenses:expense_list' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow">
-            <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Expenses Summary</h3>
+            <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Less: Expenses</h3>
             <div class="space-y-2">
-                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-gray-800 dark:text-white">₱{{ week_expenses|floatformat:"2g" }}</span></div>
-                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-gray-800 dark:text-white">₱{{ month_expenses|floatformat:"2g" }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Week</span><span class="font-medium text-red-600 dark:text-red-400">-₱{{ week_expenses|floatformat:"2g" }}</span></div>
+                <div class="flex justify-between"><span class="text-gray-500 dark:text-gray-400">This Month</span><span class="font-medium text-red-600 dark:text-red-400">-₱{{ month_expenses|floatformat:"2g" }}</span></div>
+                <div class="flex justify-between pt-2 border-t border-gray-100 dark:border-gray-700"><span class="text-gray-600 dark:text-gray-300 font-medium">All Time</span><span class="font-bold text-red-600 dark:text-red-400">-₱{{ total_expenses|floatformat:"2g" }}</span></div>
+            </div>
+        </a>
+        <a href="{% url 'reports:profit_loss_report' %}" class="dashboard-card-link block bg-white dark:bg-gray-800 rounded-lg shadow p-6 no-underline hover:shadow-lg transition-shadow border-l-4 {% if net_income >= 0 %}border-emerald-500{% else %}border-red-500{% endif %}">
+            <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Net Income (After Expenses)</h3>
+            <div class="space-y-2">
+                <div class="flex justify-between">
+                    <span class="text-gray-500 dark:text-gray-400">This Week</span>
+                    <span class="font-medium {% if week_net_income >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %}">₱{{ week_net_income|floatformat:"2g" }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-500 dark:text-gray-400">This Month</span>
+                    <span class="font-medium {% if month_net_income >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %}">₱{{ month_net_income|floatformat:"2g" }}</span>
+                </div>
+                <div class="flex justify-between pt-2 border-t border-gray-100 dark:border-gray-700">
+                    <span class="text-gray-600 dark:text-gray-300 font-medium">All Time Net</span>
+                    <span class="font-bold {% if net_income >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %}">₱{{ net_income|floatformat:"2g" }}</span>
+                </div>
             </div>
         </a>
     </div>

@@ -15,8 +15,16 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
-            <p class="text-sm text-gray-500 dark:text-gray-400">Total Sales</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Gross Sales (Income)</p>
             <p class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">₱{{ total_sales|floatformat:"2g" }}</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-sm text-gray-500 dark:text-gray-400">Less: Expenses</p>
+            <p class="text-2xl font-bold text-red-600 dark:text-red-400">-₱{{ total_expenses|floatformat:"2g" }}</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-sm text-gray-500 dark:text-gray-400">Net Income</p>
+            <p class="text-2xl font-bold {% if net_income >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %}">₱{{ net_income|floatformat:"2g" }}</p>
         </div>
     </div>
 
@@ -39,7 +47,7 @@
                     {% for record in records %}
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                         <td class="px-5 py-4 text-gray-800 dark:text-white">{{ record.date_sold }}</td>
-                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.product|default:"-" }}</td>
+                        <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.product_name|default:"-" }}</td>
                         <td class="px-5 py-4 text-gray-600 dark:text-gray-300">{{ record.buyer.name|default:"-" }}</td>
                         <td class="px-5 py-4 text-right text-gray-800 dark:text-white">{{ record.quantity }}</td>
                         <td class="px-5 py-4 text-right font-medium text-emerald-600 dark:text-emerald-400">₱{{ record.total_amount|floatformat:"2g" }}</td>

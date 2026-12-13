@@ -32,6 +32,7 @@ SOURCE_TABS = [
     ("flocks", "Flocks"),
     ("feeding", "Feeds"),
     ("eggs", "Eggs"),
+    ("deaths", "Deaths"),
     ("medicine", "Medicine"),
     ("products", "Products"),
     ("manual", "Supplies & Other"),
@@ -135,11 +136,12 @@ def inventory_sync(request):
             "InventoryItem",
             0,
             "Full Inventory Sync",
-            f"Synced {summary['flocks']} flocks, {summary['eggs']} egg records, {summary['products']} products",
+            f"Synced {summary['flocks']} flocks, {summary['eggs']} egg records, {summary['deaths']} death logs, {summary['products']} products",
         )
         messages.success(
             request,
             f"Inventory synchronized: {summary['flocks']} flock(s), "
+            f"{summary['deaths']} death log(s), "
             f"{summary['products']} product(s), and farm operations are up to date.",
         )
     return redirect("inventory:inventory_list")

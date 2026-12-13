@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.contrib import messages
 from accounts.access import admin_or_owner_required, internal_only
 from django.db import transaction
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import HttpResponse
 
@@ -19,8 +20,22 @@ def is_htmx(request):
 
 @admin_or_owner_required
 def expense_list(request):
+    from sales.models import SalesRecord
+
     records = ExpenseRecord.objects.all()
-    return render(request, "expenses/expense_list.html", {"records": records})
+    total_expenses = records.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    total_sales = SalesRecord.objects.aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
+    net_income = total_sales - total_expenses
+    return render(
+        request,
+        "expenses/expense_list.html",
+        {
+            "records": records,
+            "total_expenses": total_expenses,
+            "total_sales": total_sales,
+            "net_income": net_income,
+        },
+    )
 
 
 @admin_or_owner_required

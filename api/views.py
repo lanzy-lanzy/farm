@@ -184,6 +184,13 @@ class SummaryView(APIView):
             + Supplier.objects.filter(verification_status="pending").count()
         ) if may_verify else None
 
+        week_sales = _total(SalesRecord.objects.filter(date_sold__gte=week_ago), "total_amount")
+        month_sales = _total(SalesRecord.objects.filter(date_sold__gte=month_ago), "total_amount")
+        total_sales = _total(SalesRecord.objects.all(), "total_amount")
+        week_expenses = _total(ExpenseRecord.objects.filter(expense_date__gte=week_ago), "amount")
+        month_expenses = _total(ExpenseRecord.objects.filter(expense_date__gte=month_ago), "amount")
+        total_expenses = _total(ExpenseRecord.objects.all(), "amount")
+
         return Response({
             "total_chickens": _total(FlockBatch.objects.filter(status="active"), "current_quantity"),
             "total_flocks": FlockBatch.objects.filter(status="active").count(),
@@ -193,10 +200,15 @@ class SummaryView(APIView):
             "week_eggs": _total(EggProduction.objects.filter(production_date__gte=week_ago), "total_eggs"),
             "month_eggs": _total(EggProduction.objects.filter(production_date__gte=month_ago), "total_eggs"),
             "total_mortality": _total(DeathRecord.objects.filter(date_recorded__gte=month_ago), "quantity"),
-            "week_sales": _total(SalesRecord.objects.filter(date_sold__gte=week_ago), "total_amount"),
-            "month_sales": _total(SalesRecord.objects.filter(date_sold__gte=month_ago), "total_amount"),
-            "week_expenses": _total(ExpenseRecord.objects.filter(expense_date__gte=week_ago), "amount"),
-            "month_expenses": _total(ExpenseRecord.objects.filter(expense_date__gte=month_ago), "amount"),
+            "week_sales": week_sales,
+            "month_sales": month_sales,
+            "total_sales": total_sales,
+            "week_expenses": week_expenses,
+            "month_expenses": month_expenses,
+            "total_expenses": total_expenses,
+            "week_net_income": week_sales - week_expenses,
+            "month_net_income": month_sales - month_expenses,
+            "net_income": total_sales - total_expenses,
             "unread_notifications": Notification.objects.filter(user=request.user, is_read=False).count(),
             "open_requests": OrderRequest.objects.filter(
                 status__in=["submitted", "under_review", "quoted", "accepted"]

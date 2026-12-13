@@ -21,6 +21,22 @@
         </div>
     </div>
 
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Gross Income (Sales)</p>
+            <p class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">₱{{ total_sales|floatformat:"2g" }}</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Less: Total Expenses</p>
+            <p class="text-2xl font-bold text-red-600 dark:text-red-400 mt-1">-₱{{ total_expenses|floatformat:"2g" }}</p>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Net Income</p>
+            <p class="text-2xl font-bold {% if net_income >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %} mt-1">₱{{ net_income|floatformat:"2g" }}</p>
+            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Sales minus recorded expenses</p>
+        </div>
+    </div>
+
     <form id="sales-bulk-form" method="post" action="{% url 'sales:sales_bulk_delete' %}">
         {% csrf_token %}
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">

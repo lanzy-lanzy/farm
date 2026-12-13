@@ -19,6 +19,7 @@ SOURCE_MODULE_CHOICES = [
     ("flocks", "Flocks"),
     ("feeding", "Feeding"),
     ("eggs", "Eggs"),
+    ("deaths", "Deaths"),
     ("medicine", "Medicine"),
     ("products", "Products"),
     ("delivery", "Supplier Delivery"),

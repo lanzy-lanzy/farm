@@ -830,14 +830,111 @@ def sync_product_to_inventory(product, user=None):
     return item
 
 
+def sync_deaths_to_inventory(flock, user=None, death_record=None):
+    """Track recorded mortality/deaths for a FlockBatch inside Inventory under 'Deaths'."""
+    from deaths.models import DeathRecord
+
+    if flock is None:
+        return None
+
+    category = _get_or_create_category("Deaths / Mortality", "Recorded poultry mortality counts by flock batch")
+    unit = _get_or_create_unit("Head", "hd")
+    agg = DeathRecord.objects.filter(flock=flock).aggregate(total=Sum("quantity"))
+    total_deaths = Decimal(str(agg["total"] or 0))
+    record_count = DeathRecord.objects.filter(flock=flock).count()
+
+    item_name = f"Deaths — {flock.batch_number} ({flock.breed})"
+    latest = death_record or DeathRecord.objects.filter(flock=flock).order_by("-date_recorded", "-pk").first()
+    cause_suffix = f" · Latest cause: {latest.cause_of_death}" if latest and latest.cause_of_death else ""
+    desc = f"Recorded deaths for flock {flock.batch_number} ({record_count} record{'s' if record_count != 1 else ''}){cause_suffix}"
+
+    item = InventoryItem.objects.filter(
+        source_module="deaths",
+        name__iexact=item_name,
+    ).first()
+    if item is None:
+        # Also check by prefix in case breed was renamed
+        item = InventoryItem.objects.filter(
+            source_module="deaths",
+            name__istartswith=f"Deaths — {flock.batch_number}",
+        ).first()
+
+    if item is None:
+        if total_deaths <= 0:
+            return None
+        item = InventoryItem.objects.create(
+            category=category,
+            name=item_name,
+            description=desc,
+            quantity=Decimal("0"),
+            unit=unit,
+            cost_per_unit=Decimal("0"),
+            reorder_level=Decimal("0"),
+            source_module="deaths",
+            is_active=True,
+            created_by=user or (latest.recorded_by if latest else flock.created_by),
+        )
+        adjust_stock(
+            item,
+            "in",
+            total_deaths,
+            reference=f"Death Record Sync — {flock.batch_number}",
+            user=user or (latest.recorded_by if latest else flock.created_by),
+            notes=f"Recorded {int(total_deaths)} dead bird(s) in {flock.batch_number}"
+            + (f" ({latest.cause_of_death})" if latest and latest.cause_of_death else ""),
+        )
+        return item
+
+    should_be_active = total_deaths > 0
+    changed_fields = []
+    if item.name != item_name:
+        item.name = item_name
+        changed_fields.append("name")
+    if item.description != desc:
+        item.description = desc
+        changed_fields.append("description")
+    if item.category_id != category.pk:
+        item.category = category
+        changed_fields.append("category")
+    if item.is_active != should_be_active:
+        item.is_active = should_be_active
+        changed_fields.append("is_active")
+    if changed_fields:
+        item.save(update_fields=[*changed_fields, "updated_at"])
+
+    if item.quantity != total_deaths:
+        delta = total_deaths - item.quantity
+        if delta > 0:
+            adjust_stock(
+                item,
+                "in",
+                delta,
+                reference=f"Death Record #{death_record.pk} ({flock.batch_number})" if death_record else f"Death Sync — {flock.batch_number}",
+                user=user or (latest.recorded_by if latest else flock.created_by),
+                notes=f"+{int(delta)} dead bird(s) recorded"
+                + (f" ({latest.cause_of_death})" if latest and latest.cause_of_death else ""),
+            )
+        else:
+            adjust_stock(
+                item,
+                "adjustment",
+                total_deaths,
+                reference=f"Death Sync — {flock.batch_number}",
+                user=user or (latest.recorded_by if latest else flock.created_by),
+                notes=f"Updated total deaths to {int(total_deaths)} head(s)",
+            )
+    return item
+
+
 def sync_all_inventory(user=None):
-    """Idempotent full sync across Flocks, Feeding, Eggs, Medicine, and Products."""
+    """Idempotent full sync across Flocks, Feeding, Eggs, Deaths, Medicine, and Products."""
+    from deaths.models import DeathRecord
     from eggs.models import EggProduction
     from flocks.models import FlockBatch
     from medicine.models import MedicineRecord
     from sales.models import Product
 
-    summary = {"flocks": 0, "eggs": 0, "feeds": 0, "medicine": 0, "products": 0}
+    summary = {"flocks": 0, "eggs": 0, "deaths": 0, "feeds": 0, "medicine": 0, "products": 0}
 
     # 1. Classify existing feed & medicine items by category
     summary["feeds"] = InventoryItem.objects.filter(
@@ -860,11 +957,17 @@ def sync_all_inventory(user=None):
             sync_egg_production_to_inventory(egg, previous_good_eggs=0, user=user)
             summary["eggs"] += 1
 
-    # 4. Sync any unlinked medicine records
+    # 4. Sync recorded deaths per flock into Inventory
+    death_flock_ids = DeathRecord.objects.values_list("flock_id", flat=True).distinct()
+    for flock in FlockBatch.objects.filter(pk__in=death_flock_ids):
+        if sync_deaths_to_inventory(flock, user=user) is not None:
+            summary["deaths"] += 1
+
+    # 5. Sync any unlinked medicine records
     for med in MedicineRecord.objects.select_related("flock", "medicine_item").all():
         sync_medicine_to_inventory(med, user=user)
 
-    # 5. Sync all catalog products (and refresh egg/flock derived product quantities)
+    # 6. Sync all catalog products (and refresh egg/flock derived product quantities)
     for product in Product.objects.all():
         sync_product_to_inventory(product, user=user)
         summary["products"] += 1

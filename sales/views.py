@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.contrib import messages
 from accounts.access import admin_or_owner_required, internal_only
 from django.db import transaction
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -46,8 +47,22 @@ def credit_block_reason(buyer, new_unpaid):
 
 @admin_or_owner_required
 def sales_list(request):
+    from expenses.models import ExpenseRecord
+
     records = SalesRecord.objects.all()
-    return render(request, "sales/sales_list.html", {"records": records})
+    total_sales = records.aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
+    total_expenses = ExpenseRecord.objects.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    net_income = total_sales - total_expenses
+    return render(
+        request,
+        "sales/sales_list.html",
+        {
+            "records": records,
+            "total_sales": total_sales,
+            "total_expenses": total_expenses,
+            "net_income": net_income,
+        },
+    )
 
 
 @admin_or_owner_required

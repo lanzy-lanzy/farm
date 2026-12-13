@@ -392,9 +392,15 @@ def _sales_context(start=None, end=None):
         start, end = _period()
     records = SalesRecord.objects.filter(date_sold__range=(start, end))
     total_sales = records.aggregate(total=Sum("total_amount"))["total"] or 0
+    total_expenses = ExpenseRecord.objects.filter(
+        expense_date__range=(start, end)
+    ).aggregate(total=Sum("amount"))["total"] or 0
+    net_income = total_sales - total_expenses
     return {
         "records": records,
         "total_sales": total_sales,
+        "total_expenses": total_expenses,
+        "net_income": net_income,
         "report_title": "Sales Report",
         "report_subtitle": "Sales transactions",
         "date_range": _range_label(start, end),

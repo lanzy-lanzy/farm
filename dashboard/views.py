@@ -65,8 +65,13 @@ def index(request):
     expired_items = 0
     week_sales = 0
     month_sales = 0
+    total_sales = 0
     week_expenses = 0
     month_expenses = 0
+    total_expenses = 0
+    week_net_income = 0
+    month_net_income = 0
+    net_income = 0
     receivables = 0
     open_requests = 0
     open_deliveries = 0
@@ -87,6 +92,10 @@ def index(request):
             date_sold__gte=month_ago
         ).aggregate(total=Sum("total_amount"))["total"] or 0
 
+        total_sales = SalesRecord.objects.aggregate(
+            total=Sum("total_amount")
+        )["total"] or 0
+
         week_expenses = ExpenseRecord.objects.filter(
             expense_date__gte=week_ago
         ).aggregate(total=Sum("amount"))["total"] or 0
@@ -94,6 +103,14 @@ def index(request):
         month_expenses = ExpenseRecord.objects.filter(
             expense_date__gte=month_ago
         ).aggregate(total=Sum("amount"))["total"] or 0
+
+        total_expenses = ExpenseRecord.objects.aggregate(
+            total=Sum("amount")
+        )["total"] or 0
+
+        week_net_income = week_sales - week_expenses
+        month_net_income = month_sales - month_expenses
+        net_income = total_sales - total_expenses
 
         receivables = SalesRecord.objects.exclude(payment_status="paid").aggregate(
             total=Sum(
@@ -161,8 +178,13 @@ def index(request):
         "total_mortality": total_mortality,
         "week_sales": week_sales,
         "month_sales": month_sales,
+        "total_sales": total_sales,
         "week_expenses": week_expenses,
         "month_expenses": month_expenses,
+        "total_expenses": total_expenses,
+        "week_net_income": week_net_income,
+        "month_net_income": month_net_income,
+        "net_income": net_income,
         "receivables": receivables,
         "open_requests": open_requests,
         "open_deliveries": open_deliveries,

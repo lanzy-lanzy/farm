@@ -32,7 +32,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Inventory Management</h1>
-            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Synchronized across Flocks, Feeds, Eggs, Medicine, and Farm Products</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Synchronized across Flocks, Feeds, Eggs, Deaths, Medicine, and Farm Products</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <form method="post" action="{% url 'inventory:inventory_sync' %}" class="no-print inline">
@@ -177,7 +177,7 @@
                         <td class="px-5 py-4">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <a href="{% url 'inventory:inventory_detail' item.pk %}" class="font-medium text-gray-800 dark:text-white hover:text-green-700 dark:hover:text-green-400 hover:underline">{{ item.name }}</a>
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold {% if item.source_module == 'flocks' %}bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300{% elif item.source_module == 'feeding' %}bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-300{% elif item.source_module == 'eggs' %}bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300{% elif item.source_module == 'medicine' %}bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300{% elif item.source_module == 'products' %}bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300{% else %}bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300{% endif %}">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold {% if item.source_module == 'flocks' %}bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300{% elif item.source_module == 'feeding' %}bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-300{% elif item.source_module == 'eggs' %}bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300{% elif item.source_module == 'deaths' %}bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300{% elif item.source_module == 'medicine' %}bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300{% elif item.source_module == 'products' %}bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300{% else %}bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300{% endif %}">
                                     {{ item.get_source_module_display }}
                                 </span>
                             </div>
