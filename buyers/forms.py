@@ -30,11 +30,18 @@ class BuyerForm(forms.ModelForm):
 
 class OrderRequestForm(forms.ModelForm):
     product = forms.ModelChoiceField(queryset=None, widget=forms.Select(attrs={"class": "form-input"}))
+    order_unit = forms.ChoiceField(
+        choices=[("default", "Default Unit (Tray / Head)"), ("piece", "By Piece (Eggs only)")],
+        required=False,
+        initial="default",
+        widget=forms.Select(attrs={"class": "form-input"}),
+        label="Order Unit",
+    )
 
     class Meta:
         model = OrderRequest
-        fields = ["product", "quantity"]
-        widgets = {"quantity": forms.NumberInput(attrs={"class": "form-input", "min": "0.01", "step": "0.01"})}
+        fields = ["product", "order_unit", "quantity"]
+        widgets = {"quantity": forms.NumberInput(attrs={"class": "form-input", "min": "1", "step": "1"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -71,19 +78,35 @@ class OrderRequestForm(forms.ModelForm):
         cleaned = super().clean()
         product = cleaned.get("product")
         quantity = cleaned.get("quantity")
+        order_unit = cleaned.get("order_unit") or "default"
         if product is not None:
+            if order_unit == "piece" and product.product_type != "eggs":
+                order_unit = "default"
+            cleaned["order_unit"] = order_unit
             from inventory.services import product_stock_block_reason
 
-            reason = product_stock_block_reason(product, quantity=quantity)
+            reason = product_stock_block_reason(product, quantity=quantity, order_unit=order_unit)
             if reason:
                 self.add_error("quantity" if quantity else "product", reason)
         return cleaned
 
     def save(self, commit=True):
+        from decimal import Decimal
+
         product = self.cleaned_data["product"]
+        order_unit = self.cleaned_data.get("order_unit") or "default"
+        unit_price = product.unit_price
+        product_name = product.display_name()
+        if order_unit == "piece" and product.product_type == "eggs":
+            label = (product.unit_label or "").lower()
+            divisor = Decimal("30") if "tray" in label else (Decimal("12") if "dozen" in label else Decimal("1"))
+            if unit_price is not None and divisor > 1:
+                unit_price = (unit_price / divisor).quantize(Decimal("0.01"))
+            if "per piece" not in product_name.lower():
+                product_name = f"{product_name} (per piece)"
         self.instance.product_type = product.product_type
-        self.instance.product_name = product.display_name()
-        self.instance.requested_unit_price = product.unit_price
+        self.instance.product_name = product_name
+        self.instance.requested_unit_price = unit_price
         return super().save(commit=commit)
 
 

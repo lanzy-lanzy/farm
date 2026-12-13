@@ -1,9 +1,14 @@
+from decimal import Decimal
 from rest_framework import serializers
 
 from buyers.models import Buyer, OrderRequest
 from expenses.models import ExpenseRecord
 from inventory.models import InventoryItem, Unit
-from inventory.services import product_stock_block_reason, stock_target_for_notice
+from inventory.services import (
+    egg_product_available_pieces,
+    product_stock_block_reason,
+    stock_target_for_notice,
+)
 from notifications.models import Notification
 from sales.models import Product, SalesRecord
 from suppliers.models import DeliveryNotice, Supplier, SupplyItem
@@ -89,9 +94,13 @@ class OrderRequestPortalSerializer(serializers.ModelSerializer):
     product_id = serializers.PrimaryKeyRelatedField(
         queryset=Product.objects.filter(is_active=True), write_only=True, required=False,
     )
+    order_unit = serializers.ChoiceField(
+        choices=["default", "piece"], write_only=True, required=False, default="default",
+    )
 
     def validate(self, attrs):
         product = attrs.pop("product_id", None)
+        order_unit = attrs.pop("order_unit", "default") or "default"
         if product is None:
             # Older mobile clients send the catalog name and type.
             matches = Product.objects.filter(is_active=True, name=attrs.get("product_name"), product_type=attrs.get("product_type"))
@@ -100,13 +109,28 @@ class OrderRequestPortalSerializer(serializers.ModelSerializer):
             product = matches.first()
         if attrs.get("quantity", 0) <= 0:
             raise serializers.ValidationError({"quantity": "Enter a positive quantity."})
-        stock_reason = product_stock_block_reason(product, quantity=attrs.get("quantity"))
+        if order_unit == "piece" and product.product_type != "eggs":
+            order_unit = "default"
+        stock_reason = product_stock_block_reason(
+            product, quantity=attrs.get("quantity"), order_unit=order_unit
+        )
         if stock_reason:
             raise serializers.ValidationError({"quantity": stock_reason})
+
+        unit_price = product.unit_price
+        product_name = product.display_name()
+        if order_unit == "piece" and product.product_type == "eggs":
+            label = (product.unit_label or "").lower()
+            divisor = Decimal("30") if "tray" in label else (Decimal("12") if "dozen" in label else Decimal("1"))
+            if unit_price is not None and divisor > 1:
+                unit_price = (unit_price / divisor).quantize(Decimal("0.01"))
+            if "per piece" not in product_name.lower():
+                product_name = f"{product_name} (per piece)"
+
         attrs.update(
             product_type=product.product_type,
-            product_name=product.display_name(),
-            requested_unit_price=product.unit_price,
+            product_name=product_name,
+            requested_unit_price=unit_price,
         )
         return attrs
 
@@ -122,7 +146,7 @@ class OrderRequestPortalSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderRequest
         fields = [
-            "id", "request_number", "buyer_name", "source", "product_id", "product_type", "product_name",
+            "id", "request_number", "buyer_name", "source", "product_id", "order_unit", "product_type", "product_name",
             "quantity", "requested_unit_price", "requested_date", "status",
             "quoted_unit_price", "staff_note", "created_at", "updated_at",
         ]
@@ -146,13 +170,14 @@ class SupplyItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = SupplyItem
         fields = [
-            "id", "supplier_name", "name", "category", "unit_price", "unit",
+            "id", "supplier_name", "name", "category", "unit_price", "quantity", "unit",
             "unit_name", "availability", "is_active", "created_at", "updated_at",
         ]
         read_only_fields = ["id", "supplier_name", "created_at"]
         extra_kwargs = {
             "category": {"required": False, "allow_null": True},
             "unit_price": {"required": False, "allow_null": True},
+            "quantity": {"required": False},
             "unit": {"required": False, "allow_null": True},
         }
 
@@ -171,13 +196,16 @@ class BuyerProductSerializer(serializers.ModelSerializer):
     flock_breed = serializers.CharField(source="flock.breed", read_only=True, default=None)
     flock_category = serializers.CharField(source="flock.category.name", read_only=True, default=None)
     available_quantity = serializers.SerializerMethodField()
+    available_pieces = serializers.SerializerMethodField()
+    piece_unit_price = serializers.SerializerMethodField()
     in_stock = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = [
             "id", "name", "display_name", "product_type", "egg_size", "egg_size_display",
-            "flock_batch", "flock_breed", "flock_category", "available_quantity", "in_stock",
+            "flock_batch", "flock_breed", "flock_category", "available_quantity",
+            "available_pieces", "piece_unit_price", "in_stock",
             "unit_label", "unit_price", "image_url",
         ]
 
@@ -193,7 +221,24 @@ class BuyerProductSerializer(serializers.ModelSerializer):
             return None
         return inv.quantity
 
+    def get_available_pieces(self, obj):
+        return egg_product_available_pieces(obj)
+
+    def get_piece_unit_price(self, obj):
+        if obj.product_type != "eggs" or obj.unit_price is None:
+            return None
+        label = (obj.unit_label or "").lower()
+        if "tray" in label:
+            return (obj.unit_price / Decimal("30")).quantize(Decimal("0.01"))
+        if "dozen" in label:
+            return (obj.unit_price / Decimal("12")).quantize(Decimal("0.01"))
+        return obj.unit_price
+
     def get_in_stock(self, obj):
+        if obj.product_type == "eggs":
+            pcs = egg_product_available_pieces(obj)
+            if pcs is not None and pcs > 0:
+                return True
         inv = getattr(obj, "inventory_item", None)
         if inv is None:
             return True

@@ -88,6 +88,12 @@ class SupplyItem(models.Model):
     name = models.CharField(max_length=200)
     category = models.CharField(max_length=100, blank=True, null=True)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    quantity = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        help_text="Available stock quantity offered by supplier.",
+    )
     unit = models.ForeignKey(
         "inventory.Unit",
         on_delete=models.SET_NULL,

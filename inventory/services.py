@@ -147,10 +147,31 @@ def sale_stock_block_reason(product_type, quantity, product_name=None):
     return None
 
 
-def product_stock_block_reason(product, quantity=None):
+def egg_product_available_pieces(product):
+    """Return available egg piece count for an egg Product, or None for non-egg products."""
+    if product is None or product.product_type != "eggs":
+        return None
+    return _egg_stock_for_product(product)
+
+
+def product_stock_block_reason(product, quantity=None, order_unit="default"):
     """Return a user-facing error if a catalog Product is out of stock or lacks requested quantity."""
     if product is None:
         return None
+
+    if order_unit == "piece" and product.product_type == "eggs":
+        avail_pcs = egg_product_available_pieces(product)
+        if avail_pcs is None:
+            return None
+        if avail_pcs <= 0:
+            return f"{product.display_name()} is currently out of stock and cannot be ordered."
+        if quantity is not None:
+            qty = Decimal(str(quantity))
+            if qty > avail_pcs:
+                avail_str = f"{int(avail_pcs)}" if avail_pcs == int(avail_pcs) else f"{avail_pcs:.2f}"
+                return f"Only {avail_str} pcs of {product.display_name()} available in stock."
+        return None
+
     item = (
         InventoryItem.objects.filter(product=product, is_active=True)
         .select_related("unit")
@@ -188,7 +209,9 @@ def deduct_for_sale(sale, user=None):
         unit_label = (product.unit_label if product else "").lower()
         egg_size = (product.egg_size if product else "") or _infer_egg_size_from_name(sale.product_name)
 
-        if "tray" in unit_label or "tray" in (sale.product_name or "").lower():
+        if "per piece" in (sale.product_name or "").lower():
+            pieces = qty
+        elif "tray" in unit_label or "tray" in (sale.product_name or "").lower():
             pieces = qty * Decimal("30")
         elif "dozen" in unit_label or "dozen" in (sale.product_name or "").lower():
             pieces = qty * Decimal("12")
