@@ -6,6 +6,8 @@ app_name = "sales"
 
 urlpatterns = [
     path("", views.sales_list, name="sales_list"),
+    path("print/", views.sales_print, name="sales_print"),
+    path("export-pdf/", views.sales_export_pdf, name="sales_export_pdf"),
     path("requests/", views.order_request_queue, name="order_request_queue"),
     path("requests/create-on-behalf/", views.order_request_create_internal, name="order_request_create_internal"),
     path("requests/<int:pk>/", views.order_request_review, name="order_request_review"),

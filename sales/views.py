@@ -1,12 +1,14 @@
 from decimal import Decimal
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from accounts.access import admin_or_owner_required, internal_only
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.http import HttpResponse
 
 from inventory.services import deduct_for_sale, sale_stock_block_reason
@@ -45,24 +47,142 @@ def credit_block_reason(buyer, new_unpaid):
     return None
 
 
-@admin_or_owner_required
-def sales_list(request):
+def _sales_filter_scope(request):
+    """Filter SalesRecord and matching ExpenseRecord by search, period (daily/monthly/yearly), and date range."""
     from expenses.models import ExpenseRecord
 
-    records = SalesRecord.objects.all()
+    today = timezone.localdate()
+    search = request.GET.get("search", "").strip()
+    period = request.GET.get("period", "").strip().lower()
+    if period not in ("", "daily", "monthly", "yearly", "custom"):
+        period = ""
+
+    raw_start = request.GET.get("start_date", "").strip()
+    raw_end = request.GET.get("end_date", "").strip()
+    start_date = parse_date(raw_start) if raw_start else None
+    end_date = parse_date(raw_end) if raw_end else None
+
+    if period == "daily":
+        start_date = today
+        end_date = today
+        period_label = f"Daily — {today:%B %d, %Y}"
+    elif period == "monthly":
+        start_date = today.replace(day=1)
+        end_date = today
+        period_label = f"Monthly — {today:%B %Y}"
+    elif period == "yearly":
+        start_date = today.replace(month=1, day=1)
+        end_date = today
+        period_label = f"Yearly — {today:%Y}"
+    else:
+        if start_date and end_date and start_date > end_date:
+            start_date, end_date = end_date, start_date
+        if start_date and end_date:
+            period = "custom"
+            period_label = f"{start_date:%B %d, %Y} – {end_date:%B %d, %Y}"
+        elif start_date:
+            period = "custom"
+            period_label = f"From {start_date:%B %d, %Y}"
+        elif end_date:
+            period = "custom"
+            period_label = f"Up to {end_date:%B %d, %Y}"
+        else:
+            period_label = "All Time"
+
+    records = SalesRecord.objects.select_related("buyer", "flock").all()
+    expenses_qs = ExpenseRecord.objects.all()
+
+    if search:
+        records = records.filter(
+            Q(product_name__icontains=search)
+            | Q(buyer__name__icontains=search)
+            | Q(product_type__icontains=search)
+            | Q(notes__icontains=search)
+        )
+    if start_date:
+        records = records.filter(date_sold__gte=start_date)
+        expenses_qs = expenses_qs.filter(expense_date__gte=start_date)
+    if end_date:
+        records = records.filter(date_sold__lte=end_date)
+        expenses_qs = expenses_qs.filter(expense_date__lte=end_date)
+
     total_sales = records.aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
-    total_expenses = ExpenseRecord.objects.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+    total_expenses = expenses_qs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
     net_income = total_sales - total_expenses
-    return render(
-        request,
-        "sales/sales_list.html",
-        {
-            "records": records,
-            "total_sales": total_sales,
-            "total_expenses": total_expenses,
-            "net_income": net_income,
-        },
-    )
+
+    query_params = {}
+    if search:
+        query_params["search"] = search
+    if period in ("daily", "monthly", "yearly"):
+        query_params["period"] = period
+    elif period == "custom":
+        if start_date:
+            query_params["start_date"] = start_date.isoformat()
+        if end_date:
+            query_params["end_date"] = end_date.isoformat()
+    query_str = urlencode(query_params)
+
+    subtitle_parts = [period_label]
+    if search:
+        subtitle_parts.append(f'Search: "{search}"')
+
+    return {
+        "records": records,
+        "total_sales": total_sales,
+        "total_expenses": total_expenses,
+        "net_income": net_income,
+        "search": search,
+        "period": period,
+        "start_date": start_date.isoformat() if start_date else "",
+        "end_date": end_date.isoformat() if end_date else "",
+        "start_date_obj": start_date,
+        "end_date_obj": end_date,
+        "today_iso": today.isoformat(),
+        "date_range": period_label,
+        "report_subtitle": " · ".join(subtitle_parts),
+        "has_filters": bool(search or period or start_date or end_date),
+        "query": query_str,
+        "print_url": reverse("sales:sales_print") + (f"?{query_str}" if query_str else ""),
+        "pdf_url": reverse("sales:sales_export_pdf") + (f"?{query_str}" if query_str else ""),
+    }
+
+
+@admin_or_owner_required
+def sales_list(request):
+    ctx = _sales_filter_scope(request)
+    return render(request, "sales/sales_list.html", ctx)
+
+
+@admin_or_owner_required
+def sales_print(request):
+    from reports.views import _farm_context
+
+    scope = _sales_filter_scope(request)
+    ctx = {
+        **scope,
+        **_farm_context(request),
+        "report_title": "Sales Records Report",
+        "back_url": reverse("sales:sales_list") + (f"?{scope['query']}" if scope["query"] else ""),
+        "show_date_filter": False,
+    }
+    return render(request, "sales/sales_print.html", ctx)
+
+
+@admin_or_owner_required
+def sales_export_pdf(request):
+    from reports import pdfs
+    from reports.views import _farm_context
+
+    scope = _sales_filter_scope(request)
+    today = timezone.localdate()
+    ctx = {
+        **scope,
+        **_farm_context(request),
+        "start_date": scope["start_date_obj"] or today,
+        "end_date": scope["end_date_obj"] or today,
+        "report_title": "Sales Records Report",
+    }
+    return pdfs.response("sales", ctx)
 
 
 @admin_or_owner_required

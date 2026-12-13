@@ -38,10 +38,28 @@ class OrderRequestForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from django.db.models import Q
         from sales.models import Product
-        self.fields["product"].queryset = Product.objects.filter(is_active=True)
-        self.fields["product"].label_from_instance = lambda p: f"{p.name} — {p.unit_price} / {p.unit_label}"
-        self.fields["product"].help_text = "Product name, unit and fixed price come from the farm catalog."
+
+        in_stock_qs = (
+            Product.objects.filter(is_active=True)
+            .filter(Q(inventory_item__isnull=True) | Q(inventory_item__quantity__gt=0))
+            .select_related("inventory_item", "flock")
+        )
+        self.fields["product"].queryset = in_stock_qs
+
+        def _label(p):
+            inv = getattr(p, "inventory_item", None)
+            if inv is not None:
+                qty_str = f"{int(inv.quantity)}" if inv.quantity == int(inv.quantity) else f"{inv.quantity:.2f}"
+                return f"{p.display_name()} — ₱{p.unit_price:,.2f} / {p.unit_label} ({qty_str} in stock)"
+            return f"{p.display_name()} — ₱{p.unit_price:,.2f} / {p.unit_label}"
+
+        self.fields["product"].label_from_instance = _label
+        if in_stock_qs.exists():
+            self.fields["product"].help_text = "Only in-stock farm products can be ordered."
+        else:
+            self.fields["product"].help_text = "No products are currently in stock. Out-of-stock items cannot be ordered."
 
     def clean_quantity(self):
         quantity = self.cleaned_data["quantity"]
@@ -49,10 +67,22 @@ class OrderRequestForm(forms.ModelForm):
             raise forms.ValidationError("Enter a positive quantity.")
         return quantity
 
+    def clean(self):
+        cleaned = super().clean()
+        product = cleaned.get("product")
+        quantity = cleaned.get("quantity")
+        if product is not None:
+            from inventory.services import product_stock_block_reason
+
+            reason = product_stock_block_reason(product, quantity=quantity)
+            if reason:
+                self.add_error("quantity" if quantity else "product", reason)
+        return cleaned
+
     def save(self, commit=True):
         product = self.cleaned_data["product"]
         self.instance.product_type = product.product_type
-        self.instance.product_name = product.name
+        self.instance.product_name = product.display_name()
         self.instance.requested_unit_price = product.unit_price
         return super().save(commit=commit)
 

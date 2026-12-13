@@ -147,6 +147,30 @@ def sale_stock_block_reason(product_type, quantity, product_name=None):
     return None
 
 
+def product_stock_block_reason(product, quantity=None):
+    """Return a user-facing error if a catalog Product is out of stock or lacks requested quantity."""
+    if product is None:
+        return None
+    item = (
+        InventoryItem.objects.filter(product=product, is_active=True)
+        .select_related("unit")
+        .first()
+    )
+    if item is None:
+        item = mapped_item_for_product(product.product_type, product_name=product.display_name())
+    if item is None:
+        return None
+    unit_label = product.unit_label or (item.unit.abbreviation if item.unit_id else "unit")
+    if item.quantity <= 0:
+        return f"{product.display_name()} is currently out of stock and cannot be ordered."
+    if quantity is not None:
+        qty = Decimal(str(quantity))
+        if qty > item.quantity:
+            avail_str = f"{item.quantity:g}" if item.quantity == int(item.quantity) else f"{item.quantity:.2f}"
+            return f"Only {avail_str} {unit_label} of {product.display_name()} available in stock."
+    return None
+
+
 def deduct_for_sale(sale, user=None):
     """Deduct sold quantity from Inventory and all linked source records (Eggs / Flocks / Products)."""
     ref = f"Sales Record #{sale.pk}"

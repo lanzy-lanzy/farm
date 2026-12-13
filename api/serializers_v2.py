@@ -3,7 +3,7 @@ from rest_framework import serializers
 from buyers.models import Buyer, OrderRequest
 from expenses.models import ExpenseRecord
 from inventory.models import InventoryItem, Unit
-from inventory.services import stock_target_for_notice
+from inventory.services import product_stock_block_reason, stock_target_for_notice
 from notifications.models import Notification
 from sales.models import Product, SalesRecord
 from suppliers.models import DeliveryNotice, Supplier, SupplyItem
@@ -100,6 +100,9 @@ class OrderRequestPortalSerializer(serializers.ModelSerializer):
             product = matches.first()
         if attrs.get("quantity", 0) <= 0:
             raise serializers.ValidationError({"quantity": "Enter a positive quantity."})
+        stock_reason = product_stock_block_reason(product, quantity=attrs.get("quantity"))
+        if stock_reason:
+            raise serializers.ValidationError({"quantity": stock_reason})
         attrs.update(
             product_type=product.product_type,
             product_name=product.display_name(),
@@ -168,12 +171,13 @@ class BuyerProductSerializer(serializers.ModelSerializer):
     flock_breed = serializers.CharField(source="flock.breed", read_only=True, default=None)
     flock_category = serializers.CharField(source="flock.category.name", read_only=True, default=None)
     available_quantity = serializers.SerializerMethodField()
+    in_stock = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = [
             "id", "name", "display_name", "product_type", "egg_size", "egg_size_display",
-            "flock_batch", "flock_breed", "flock_category", "available_quantity",
+            "flock_batch", "flock_breed", "flock_category", "available_quantity", "in_stock",
             "unit_label", "unit_price", "image_url",
         ]
 
@@ -188,6 +192,12 @@ class BuyerProductSerializer(serializers.ModelSerializer):
         if inv is None:
             return None
         return inv.quantity
+
+    def get_in_stock(self, obj):
+        inv = getattr(obj, "inventory_item", None)
+        if inv is None:
+            return True
+        return inv.quantity > 0
 
     def get_image_url(self, obj):
         url = obj.image_url

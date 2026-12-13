@@ -7,13 +7,21 @@
             <h1 class="text-2xl font-bold text-gray-800 dark:text-white">Sales Records</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Track sales of eggs, chicken, and other products</p>
         </div>
-        <div class="flex items-center gap-2 self-start">
+        <div class="flex flex-wrap items-center gap-2 self-start">
             {% if user.is_admin_user or user.is_owner %}
             <button type="button" id="bulk-delete-btn" class="hidden bg-red-600 hover:bg-red-700 text-white px-4 py-2.5 rounded-xl text-sm font-medium shadow-sm transition-all cursor-pointer inline-flex items-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                 <span>Delete Selected (<span id="bulk-selected-count">0</span>)</span>
             </button>
             {% endif %}
+            <a href="{{ print_url }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700 shadow-sm transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                <span>Print</span>
+            </a>
+            <a href="{{ pdf_url }}" class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-300 dark:border-emerald-700 rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                <span>Export PDF</span>
+            </a>
             <button hx-get="{% url 'sales:sales_create' %}" hx-target="#modal-container" hx-swap="innerHTML" class="bg-green-700 hover:bg-green-800 text-white px-5 py-2.5 rounded-xl font-medium shadow-lg shadow-green-900/30 hover:shadow-xl transition-all duration-200 cursor-pointer inline-flex items-center space-x-2">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
                 <span>Add Sale</span>
@@ -25,16 +33,48 @@
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
             <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Gross Income (Sales)</p>
             <p class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">₱{{ total_sales|floatformat:"2g" }}</p>
+            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">{{ date_range }}</p>
         </div>
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
             <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Less: Total Expenses</p>
             <p class="text-2xl font-bold text-red-600 dark:text-red-400 mt-1">-₱{{ total_expenses|floatformat:"2g" }}</p>
+            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">{{ date_range }}</p>
         </div>
         <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
             <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Net Income</p>
             <p class="text-2xl font-bold {% if net_income >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-red-600 dark:text-red-400{% endif %} mt-1">₱{{ net_income|floatformat:"2g" }}</p>
             <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Sales minus recorded expenses</p>
         </div>
+    </div>
+
+    <!-- Search, Quick Period (Daily / Monthly / Yearly) & Date Range Filter -->
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-4 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{% url 'sales:sales_list' %}{% if search %}?search={{ search|urlencode }}{% endif %}" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all {% if not period %}bg-green-700 text-white border-green-700{% else %}bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-600 hover:border-green-500{% endif %}">All Time</a>
+            <a href="{% url 'sales:sales_list' %}?period=daily{% if search %}&search={{ search|urlencode }}{% endif %}" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all {% if period == 'daily' %}bg-green-700 text-white border-green-700{% else %}bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-600 hover:border-green-500{% endif %}">Daily (Today)</a>
+            <a href="{% url 'sales:sales_list' %}?period=monthly{% if search %}&search={{ search|urlencode }}{% endif %}" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all {% if period == 'monthly' %}bg-green-700 text-white border-green-700{% else %}bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-600 hover:border-green-500{% endif %}">Monthly</a>
+            <a href="{% url 'sales:sales_list' %}?period=yearly{% if search %}&search={{ search|urlencode }}{% endif %}" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all {% if period == 'yearly' %}bg-green-700 text-white border-green-700{% else %}bg-gray-50 dark:bg-gray-700 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-600 hover:border-green-500{% endif %}">Yearly</a>
+        </div>
+        <form method="get" action="{% url 'sales:sales_list' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-3 items-end">
+            <div>
+                <label for="sales-search" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Search</label>
+                <input type="search" id="sales-search" name="search" value="{{ search }}" placeholder="Search product, buyer, or notes..." class="w-full px-3.5 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-green-500">
+            </div>
+            <div>
+                <label for="sales-start-date" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">From Date</label>
+                <input type="date" id="sales-start-date" name="start_date" max="{{ today_iso }}" value="{{ start_date }}" class="w-full px-3.5 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-green-500">
+            </div>
+            <div>
+                <label for="sales-end-date" class="block text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">To Date</label>
+                <input type="date" id="sales-end-date" name="end_date" max="{{ today_iso }}" value="{{ end_date }}" class="w-full px-3.5 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-xl dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-green-500">
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="submit" class="px-4 py-2 text-sm font-medium text-white bg-green-700 hover:bg-green-800 rounded-xl transition-colors cursor-pointer">Apply</button>
+                {% if has_filters %}
+                <a href="{% url 'sales:sales_list' %}" class="px-3.5 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-xl transition-colors">Clear</a>
+                {% endif %}
+            </div>
+        </form>
     </div>
 
     <form id="sales-bulk-form" method="post" action="{% url 'sales:sales_bulk_delete' %}">
